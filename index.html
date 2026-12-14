@@ -1,0 +1,1508 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<title>DR 공장</title>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#eef0f4;color:#14213d;font:16px/1.45 'Noto Sans KR','Malgun Gothic',sans-serif;padding-bottom:80px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:disabled{opacity:.45;cursor:default}
+header{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;background:#14213d;color:#fff;padding:10px 14px}
+header div{flex:1;min-width:0}header b{display:block;font-size:18px}header small{display:block;opacity:.75;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{color:#fff;border:1px solid #ffffff55;border-radius:8px;padding:6px 12px}
+#sync{font-size:12px;opacity:.8}
+main{max-width:860px;margin:0 auto;padding:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
+.between{justify-content:space-between}
+.card{display:block;width:100%;text-align:left;background:#fff;border:2px solid #d7dbe3;border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.card.on{border-color:#e8590c}
+.lbl{font-size:13px;color:#667}
+.tag{font-size:12px;border-radius:10px;padding:2px 10px;background:#e5e7ee;white-space:nowrap}
+.tag.o{background:#ffe3cc;color:#a33d00}.tag.ok{background:#d6f0dc;color:#1d6b33}
+.chip{border:1px solid #c3c8d4;border-radius:8px;padding:7px 12px;background:#f7f8fa;min-height:40px}
+.chip.hit{background:#14213d;color:#fff;border-color:#14213d}
+.chip.big{font-size:18px;font-weight:700;min-width:84px;min-height:50px}
+.chip.big em{font-style:normal;color:#e8590c;margin-left:6px}
+.chip.done{background:#eef0f4;color:#99a}.chip.done em{color:#1d6b33}
+.seg{padding:9px 18px;border-radius:8px;border:1px solid #c3c8d4;background:#fff}.seg.on{background:#14213d;color:#fff}
+.field{border:2px solid #ffb000;background:#fffbe9;border-radius:8px;padding:4px 16px;font-size:22px;font-weight:700;min-width:88px;min-height:44px}
+.field.auto{border-color:#d7dbe3;background:#f3f4f7}
+.field.big{font-size:30px;min-width:150px}
+input{border:1px solid #c3c8d4;border-radius:8px;padding:8px 10px;background:#fff;min-width:0}
+input.small{width:104px}
+label{display:block;margin-bottom:10px}label input{display:block;width:100%}
+label.pick{display:flex;gap:10px;align-items:center;margin:6px 0}label.pick input{display:inline;width:22px;height:22px}
+#q{flex:1;min-width:150px}
+.btn{background:#e8590c;color:#fff;border-radius:10px;padding:12px 16px;font-weight:700;text-align:center}
+.btn.k{background:#fee500;color:#222}
+.btn.g{background:#fff;color:#14213d;border:2px solid #14213d}
+.btn.off{background:#e0e3ea;color:#445}
+.btn.wide{display:block;width:100%;margin-top:10px}
+.grow{flex:1}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-bottom:10px}
+.tile{background:#fff;border:2px solid #d7dbe3;border-radius:12px;padding:8px 4px;text-align:center}
+.tile strong{display:block;font-size:22px}.tile span{display:block;font-size:13px}.tile small{display:block;color:#667;font-size:12px}
+.tile.closed{background:#eef7f0}.tile.on{border-color:#e8590c;background:#fff7f0}
+.line{border-top:1px solid #eee;padding-top:4px}
+.sku>b{display:block;margin-bottom:4px}
+table{width:100%;border-collapse:collapse;background:#fff;font-size:14px;margin:8px 0}
+td,th{border:1px solid #c3c8d4;padding:4px 6px;text-align:left}
+.warn{background:#fff4d6;border:1px solid #e0bf00;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:14px}
+.warn.err{background:#fde8e6;border-color:#d93025}
+details{margin:6px 0}
+#modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:20;padding:14px}
+#modal.on{display:flex}
+#modal .box{background:#fff;border-radius:16px;padding:16px;width:100%;max-width:420px;max-height:92vh;overflow:auto}
+#modal h3{margin-bottom:10px}
+#modal input#ask{width:100%}
+.num{border:2px solid #ffb000;border-radius:10px;text-align:right;font-size:36px;font-weight:700;padding:4px 14px;margin-bottom:8px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.keys button{border:1px solid #c3c8d4;border-radius:10px;padding:14px;font-size:24px;font-weight:700;background:#f7f8fa}
+.files{margin:0 0 6px 18px;word-break:break-all}
+canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px solid #999}
+#toast{position:fixed;left:12px;right:12px;bottom:16px;background:#14213d;color:#fff;border-radius:10px;padding:12px 14px;display:none;z-index:30;text-align:center}
+#toast.on{display:block}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal"></div>
+<div id="toast" role="status"></div>
+<script>
+// DR 작업장 카톤번호 자동 부여.
+// 규칙은 라일리·앤도버 SR 폴더의 과거 패킹리스트에서 뽑았다 (learn_sr.py, 번호부여_규칙.md).
+// 번호는 제안이다. 작업장이 시작 번호를 정하고, 어느 줄이든 직접 고칠 수 있어야 한다.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Numbering = factory();
+})(this, function () {
+  'use strict';
+
+  // 끝자리가 1 인 수 중 n 이상인 첫 번째 (101, 111, 121 …)
+  const ceil1 = n => n + ((11 - (n % 10)) % 10);
+  // 끝 두 자리가 01 인 수 중 n 이상인 첫 번째 (101, 201 …)
+  const ceil01 = n => n + ((101 - (n % 100)) % 100);
+
+  // 품목(디자인·컬러·필장)이 바뀔 때: 빈 번호를 2개 이상 남기고 다음 x1
+  const afterItem = last => ceil1(last + 3);
+  // 케이스팩의 오더·필장이 바뀔 때: 다음 x01
+  const afterSet = last => ceil01(last + 1);
+  // 드롭십의 오더가 바뀔 때: 다음 x1
+  const afterDropOrder = last => ceil1(last + 1);
+
+  const DEFAULT_START = {dr: 101, cp: 5001, drop: 4001};
+
+  // used 안의 번호와 겹치지 않는 구간의 시작. 겹치면 그 번호 뒤에서 같은 규칙으로 다시 잡는다.
+  function free(start, count, used, again) {
+    for (;;) {
+      let hit = 0;
+      for (let n = start; n < start + count; n++) if (used.has(n)) hit = n;
+      if (!hit) return start;
+      start = again(hit);
+    }
+  }
+
+  // items: [{count, set?, order?, fixed?}] 를 적힌 순서대로 번호를 준다.
+  //   count 계획 카톤 수 / set 케이스팩의 '오더|필장' / order 드롭십 오더 / fixed 직접 정한 시작 번호
+  // opt: {type:'dr'|'cp'|'drop', start, used:[이미 쓴 번호]}
+  // 돌려주는 값: items 와 같은 순서의 [{start, end}] (count 0 이면 start·end 는 null)
+  function assign(items, opt) {
+    const type = (opt && opt.type) || 'dr';
+    if (!(type in DEFAULT_START)) throw new Error('모르는 종류: ' + type);
+    const used = new Set((opt && opt.used) || []);
+    let last = null, prev = null;
+    return items.map(it => {
+      const count = it.count | 0;
+      if (count <= 0) return {start: null, end: null};
+      let rule = afterItem;
+      if (type === 'cp' && prev && prev.set !== it.set) rule = afterSet;
+      if (type === 'drop') rule = prev && prev.order !== it.order ? afterDropOrder : n => n + 1;
+      let start = it.fixed || (last === null ? (opt && opt.start) || DEFAULT_START[type] : rule(last));
+      // 직접 정한 번호는 옮기지 않는다 (겹침은 check 가 알린다)
+      if (!it.fixed) start = free(start, count, used, rule);
+      const end = start + count - 1;
+      for (let n = start; n <= end; n++) used.add(n);
+      last = end;
+      prev = it;
+      return {start, end};
+    });
+  }
+
+  // 겹친 번호 목록 (비어 있으면 정상)
+  function check(ranges, used) {
+    const seen = new Set(used || []), dup = new Set();
+    ranges.forEach(r => {
+      if (r.start === null) return;
+      for (let n = r.start; n <= r.end; n++) { if (seen.has(n)) dup.add(n); seen.add(n); }
+    });
+    return [...dup].sort((a, b) => a - b);
+  }
+
+  // 드롭십 박스판: 마감하는 박스에 줄 번호 (순서와 상관없이 마감 순서대로)
+  function nextBox(used, start) {
+    const list = [...(used || [])];
+    return list.length ? Math.max(...list) + 1 : start || DEFAULT_START.drop;
+  }
+
+  return {assign, check, nextBox, afterItem, afterSet, afterDropOrder, DEFAULT_START};
+});
+</script>
+<script>
+// 카톤마크·CP 카톤넘버의 배치. 좌표와 글자 크기는 지금 쓰는 30번 프로그램
+// (andover_label_core, label_core, dropship_carton_core)과 실제 사용 파일에서 그대로 옮겼다.
+// 결과는 {w, h(mm), ops:[…]} 인 쪽 목록이고, pdf.js 가 PDF 로, 미리보기는 canvas 로 그린다.
+//   ['t', x, baseline, sizePt, font, text, strokePt]   (mm, 글자 크기는 pt)
+//   ['r', x, y, w, h]                                   검은 사각형
+//   ['i', x, y, w, h, key]                              그림(바코드)
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Labels = factory();
+})(this, function () {
+  'use strict';
+  const PT = 25.4 / 72;                                  // 1pt = ?mm
+  const A4W = 297, A4H = 210;
+  const HW = {
+    H: '278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584',
+    HB: '278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584'
+  };
+  for (const k in HW) HW[k] = HW[k].split(',').map(Number);
+  let FONTS = {};                                        // 본사 데이터의 글꼴 윤곽선
+  const setFonts = f => { FONTS = f || {}; };
+  const getFonts = () => FONTS;
+
+  function width(font, sizePt, text) {                   // mm
+    let u = 0;
+    if (font === 'H' || font === 'HB') {
+      for (const ch of text) { const c = ch.charCodeAt(0); u += HW[font][c >= 32 && c < 127 ? c - 32 : 31]; }
+      return u / 1000 * sizePt * PT;
+    }
+    const f = FONTS[font];
+    if (!f) throw new Error('라벨 글꼴이 없습니다: ' + font + ' (본사 데이터를 다시 받으세요)');
+    for (const ch of text) u += (f.g[ch] || f.g['?'])[0];
+    return u / f.upm * sizePt * PT;
+  }
+
+  function page(w, h) {
+    const p = {w, h, ops: []};
+    p.text = (x, base, size, font, text, stroke) => p.ops.push(['t', x, base, size, font, String(text), stroke || 0]);
+    p.rect = (x, y, w2, h2) => p.ops.push(['r', x, y, w2, h2]);
+    p.image = (x, y, bw, bh, key, img) => {              // 비율을 지켜 상자 가운데에
+      const ratio = img.w / img.h;
+      const [dw, dh] = ratio > bw / bh ? [bw, bw / ratio] : [bh * ratio, bh];
+      p.ops.push(['i', x + (bw - dw) / 2, y + (bh - dh) / 2, dw, dh, key]);
+    };
+    return p;
+  }
+
+  // 30번의 painter.text(x, y, w, h, …) 와 같은 기준: 상자 세로 가운데에 글자를 놓는다
+  function boxText(p, x, y, w, h, text, size, font, align) {
+    const base = y + h / 2 + size * 0.32 * PT;
+    const tw = width(font, size, text);
+    p.text(align === 'center' ? x + (w - tw) / 2 : align === 'right' ? x + w - tw : x, base, size, font, text);
+  }
+
+  // ---------------------------------------------------------------- 앤도버 케이스팩
+  const S1 = {
+    x: [19.31, 159.54], rowH: 12.70, fontBase: 22 * 0.66, fontTitle: 28 * 0.66, barY: 73.83,
+    y: {andover: 16.41, style: 29.19, pattern: 41.72, color: 54.42, collection: 67.27, barcode: 85.25, item: 103.535,
+        po: 116.24, pcs: 128.94, yds: 141.64, gross: 154.35, net: 167.05, carton: 179.75, country: 192.46}
+  };
+  const S1DS = {
+    x: S1.x, rowH: 12.53, fontBase: 22 * 0.65, fontTitle: 28 * 0.65, barY: 80.52,
+    y: {drop: 11.325, andover: 23.855, style: 36.505, pattern: 48.865, color: 61.395, collection: 74.04, barcode: 91.765,
+        item: 109.805, po: 122.335, pcs: 134.865, yds: 147.405, gross: 159.935, net: 172.465, carton: 184.995, country: 197.535}
+  };
+
+  function fitStep(font, text, maxW, base, min) {
+    let size = base;
+    while (size > min) { if (width(font, size, text) <= maxW) return size; size -= 0.5; }
+    return min;
+  }
+
+  function andoverCaseCell(p, x0, c, barcodes) {
+    const L = c.drop ? S1DS : S1, W = 128.0, h = L.rowH;
+    const line = (y, text, size, bold, min) => {
+      const font = bold ? 'HB' : 'H';
+      const s = fitStep(font, text, W, size, min || 10);
+      boxText(p, x0, y - h / 2, W, h, text, s, font, 'left');
+    };
+    if (c.drop) line(L.y.drop, c.drop, L.fontTitle, true);
+    line(L.y.andover, 'ANDOVER FABRICS INC', L.fontTitle, true);
+    line(L.y.style, 'STYLE: ' + c.style, L.fontBase);
+    line(L.y.pattern, 'PATTERN: ' + c.pattern, L.fontBase);
+    line(L.y.color, `COLOR: ${c.colors} COLORS (PACKING LIST ${c.letter} OUT OF ${c.groups})`, L.fontBase);
+    line(L.y.collection, 'COLLECTION: ' + c.collection, L.fontBase, false, 6);
+    line(L.y.barcode, 'BARCODE: ', L.fontBase);
+    const img = barcodes[c.pattern];
+    if (img) p.image(x0 + 47.9, L.barY, 63.6, 23.4, c.pattern, img);
+    line(L.y.item, 'ITEM: WOVEN FABRIC 100% COTTON', L.fontBase);
+    line(L.y.po, 'PO: ' + c.po, L.fontBase);
+    for (const [y, label, value, unit] of [[L.y.pcs, 'TOTAL PCS:', c.pcs, 'PCS'], [L.y.yds, 'TOTAL YDS:', c.yds, 'YDS'],
+                                           [L.y.gross, 'GROSS WEIGHT:', '21.50', 'KG'], [L.y.net, 'NET WEIGHT:', '19.50', 'KG']]) {
+      const s = fitStep('H', label, 79.62 - 2, L.fontBase, 10);
+      boxText(p, x0, y - h / 2, 79.62 - 2, h, label, s, 'H', 'left');
+      boxText(p, x0, y - h / 2, 79.62, h, String(value), L.fontBase, 'H', 'right');
+      boxText(p, x0 + 83.5, y - h / 2, W, h, unit, L.fontBase, 'H', 'left');
+    }
+    boxText(p, x0, L.y.carton - h / 2, 79.62 - 2, h, 'CARTON NUMBER:', fitStep('H', 'CARTON NUMBER:', 79.62 - 2, L.fontBase, 10), 'H', 'left');
+    boxText(p, x0, L.y.carton - h / 2, 79.62, h, String(c.ct), L.fontBase, 'H', 'right');
+    boxText(p, x0, L.y.country - h / 2, W, h, 'COUNTRY OF ORIGIN: KOREA', L.fontBase, 'HB', 'left');
+  }
+
+  // ---------------------------------------------------------------- 앤도버 CP 카톤넘버
+  const S2 = {x: [15.67, 155.52], w: 129.52, h: 87.69, pitch: 96.80, border: 0.5};
+  const S2_TOP = (A4H - (S2.pitch + S2.h)) / 2;
+
+  function andoverCpnCell(p, x0, y0, c, barcodes) {
+    const W = S2.w, inner = W - 6, rowH = 14, cx0 = x0 + 3, f = 47 / 100;
+    p.rect(x0, y0, W, S2.border);
+    p.rect(x0, y0 + S2.h - S2.border, W, S2.border);
+    p.rect(x0, y0, S2.border, S2.h);
+    p.rect(x0 + W - S2.border, y0, S2.border, S2.h);
+    const center = (y, text, size) => boxText(p, cx0, y, inner, rowH, text, fitStep('HB', text, inner, size, 10), 'HB', 'center');
+    center(y0 + 10.02 - rowH / 2, c.short, 55 * f);
+    boxText(p, x0 + 5.97, y0 + 29.665 - rowH / 2, W / 2, rowH, c.cp, 30 * f, 'HB', 'left');
+    const img = barcodes[c.cp];
+    if (img) p.image(x0 + 81.10, y0 + 21.81, 45.67, 17.11, c.cp, img);
+    boxText(p, x0, y0 + 50.105 - rowH, W, rowH * 2, c.letter, 120 * f, 'HB', 'center');
+    center(y0 + 70.16 - rowH / 2, `BOX ${c.n} OF ${c.m}`, 50 * f);
+    boxText(p, x0, y0 + 81.16 - rowH / 2, W, rowH, `(C/T: ${c.ct})`, 45 * f, 'HB', 'center');
+  }
+
+  // ---------------------------------------------------------------- 라일리 케이스팩 · CP 카톤넘버
+  const R = (() => {
+    const CUT_X = [8.5, 148.5], CUT_Y = [5.9, 105.0], CUT_W = 140, CUT_H = 99.1, INX = 5.52, INY = 3.18;
+    const LW = CUT_W - INX - 2.48, LH = CUT_H - 2 * INY, ROW = LH / 7, SX = LW / 142.85, SY = LH / 97.195;
+    return {CUT_X, CUT_Y, CUT_W, CUT_H, LW, LH, ROW, x0: CUT_X[0] + INX - 0.3, y0: CUT_Y[0] + INY,
+      cpnW: CUT_W - 2 * INX, valueEdge: 74.06 * SX, font: 26 * 0.65, barX: 80.67 * SX, barY: 59.18 * SY,
+      barW: 54.61 * SX, barH: 36.08 * SY};
+  })();
+  const R_CELLS = [[0, 0], [1, 0], [0, 1], [1, 1]];
+
+  function fitRiley(text, maxW, base) {
+    if (!text) return base;
+    const w = s => width('dotum', s, text) * 1.015;
+    if (w(base) <= maxW) return base;
+    let size = Math.min(base, Math.max(7, base * maxW / w(base)));
+    while (size > 7 && w(size) > maxW) size -= 0.25;
+    return Math.max(size, 7);
+  }
+  const rt = (p, x, y, w, h, text, base, align) => boxText(p, x, y, w, h, text, fitRiley(text, w, base), 'dotum', align || 'left');
+
+  function rileyCaseCell(p, x0, y0, c, barcodes) {
+    const L = R.LW, halfL = L * 0.533, rows = c.drop ? 8 : 7, h = R.LH / rows, font = R.font * (h / R.ROW);
+    let i = 0;
+    if (c.drop) { rt(p, x0, y0, L, h, c.drop, font); i = 1; }
+    for (const t of ['RILEY BLAKE DESIGNS', 'PO NO : ' + c.po, 'ITEM :  100% COTTON']) { rt(p, x0, y0 + i * h, L, h, t, font); i++; }
+    let y = y0 + i * h;
+    rt(p, x0, y, halfL, h, 'DSN : ' + c.cp, font);
+    rt(p, x0 + halfL, y, L - halfL, h, `COL :  ${c.skus} SKUS`, font);
+    i++;
+    const qtyRow = i;
+    for (const [label, value] of [["Q'TY :", c.qty + ' YD'], ['C/T NO :', String(c.ct)]]) {
+      y = y0 + i * h;
+      boxText(p, x0, y, L, h, label, font, 'dotum', 'left');
+      rt(p, x0, y, R.valueEdge, h, value, font, 'right');
+      i++;
+    }
+    boxText(p, x0, y0 + i * h, L, h, 'MADE IN KOREA', font, 'dotum', 'left');
+    const img = barcodes[c.cp];
+    if (img) p.image(x0 + R.barX, y0 + (qtyRow + (R.barY / R.ROW - 4)) * h, R.barW, (R.barH / R.ROW) * h, c.cp, img);
+  }
+
+  function rileyCpnCell(p, x0, y0, c) {
+    const L = R.cpnW, h1 = R.LH * 2 / 7, h2 = R.LH * 3 / 7, h3 = R.LH / 7;
+    let y = y0;
+    rt(p, x0, y, L, h1, c.po, 50 * 0.65, 'center');
+    y += h1;
+    p.rect(x0, y - 0.3, L, 0.6);
+    rt(p, x0, y, L, h2, `${c.n} of ${c.m}`, 120 * 0.65, 'center');
+    y += h2;
+    rt(p, x0, y, L, h3, c.cp, 50 * 0.65, 'center');
+    y += h3;
+    rt(p, x0, y, L, h3, 'C/T NO : ' + c.ct, 26 * 0.65, 'center');
+  }
+
+  // ---------------------------------------------------------------- 앤도버 드롭십 (맑은 고딕, 300dpi 래스터 기준)
+  const Y14 = [21.80, 35.06, 48.56, 60.37, 72.20, 83.84, 95.82, 107.64, 119.45, 131.26, 143.08, 154.89, 166.70, 179.15];
+  const Y13 = [22.00, 35.65, 48.73, 61.81, 74.89, 87.97, 101.05, 114.13, 127.21, 140.29, 153.37, 166.45, 179.53];
+  const PXMM = 300 / 25.4;
+  const even = v => { const f = Math.floor(v); return v - f === 0.5 ? (f % 2 ? f + 1 : f) : Math.round(v); };
+  const rasterSize = pt => even(pt * 300 / 72) / PXMM / PT;          // 30번이 실제로 쓰는 크기(pt)
+
+  function andoverDropCell(p, x, c) {
+    const ys = c.titles.length === 2 ? Y14 : Y13;
+    let i = 0;
+    const la = (tx, y, text, pt, font) => {                           // y = 글자 윗선
+      const size = rasterSize(pt), f = getFonts()[font];
+      p.text(tx, y + f.ascent * size * PT, size, font, text);
+    };
+    const put = (text, bold, base) => {
+      const font = bold ? 'malgunbd' : 'malgun';
+      let pt = base;
+      while (pt > 6 && width(font, rasterSize(pt), text) > 125.5) pt -= 0.5;
+      la(x, ys[i], text, pt, font);
+      i++;
+    };
+    for (const t of c.titles) put(t, true, 19.08);
+    for (const t of ['STYLE: ' + c.style, 'PATTERN: ' + c.patterns.join(', '), 'COLOR: ' + c.colors.join(', '),
+                     'COLLECTION: ' + c.collection, 'ITEM: WOVEN FABRIC 100% COTTON', 'PO: ' + c.po]) put(t, false, 15);
+    const right = (rx, y, text) => la(rx - width('malgun', rasterSize(15), text), y, text, 15, 'malgun');
+    for (const [label, value, unit] of [['TOTAL PCS:', c.pcs, 'PCS'], [`TOTAL ${c.unit}:`, c.total, c.unit],
+                                        ['GROSS WEIGHT:', '21.50', 'KG'], ['NET WEIGHT:', '19.50', 'KG']]) {
+      la(x, ys[i], label, 15, 'malgun');
+      right(x + 82.0, ys[i], String(value));
+      right(x + 95.8, ys[i], unit);
+      i++;
+    }
+    put('CARTON NUMBER: ' + c.ct, false, 15);
+    put('COUNTRY OF ORIGIN: KOREA', true, 15);
+  }
+
+  // ---------------------------------------------------------------- 라일리 드롭십 (실제 사용 엑셀의 인쇄 좌표, pt)
+  // Excel 인쇄본의 글자 위치(pt)와 글자별 간격 보정(1/1000) - 실제 사용 파일에서 뽑은 값
+  const RD_FIXED = {"Riley Blake Designs": [0.0, 10.68, 14.36, 18.11, 27.09, 34.81, 40.18, 51.12, 54.82, 64.19, 72.39, 81.38, 86.75, 98.41, 107.4, 115.7, 119.38, 128.99, 138.13], "ITEM :  100% COTTON": [0.0, 4.18, 13.56, 23.62, 36.58, 41.95, 47.48, 52.85, 58.27, 67.65, 77.02, 86.4, 101.0, 106.37, 117.96, 129.93, 139.3, 148.68, 160.64], "DSN : ": [0.0, 11.66, 21.84, 33.04, 38.42, 43.88], "COL :": [0.0, 11.51, 23.51, 32.14, 37.51], "Q'TY :": [0.0, 12.0, 16.67, 26.05, 35.63, 41.0], "C/T NO : ": [0.0, 11.51, 18.22, 27.59, 32.96, 44.17, 56.15, 61.52, 67.05], "MADE IN KOREA": [0.0, 12.96, 23.69, 35.28, 45.39, 50.76, 54.91, 66.12, 71.49, 82.04, 94.1, 104.76, 114.88], "PO NO : ": [0.0, 10.34, 22.32, 27.69, 38.9, 50.88, 56.25, 61.78, 67.15]};
+  const RD_ADJ = {"R": -5.0, "e": 0.5, "B": 0.7, "D": 0.5, "s": 0.5, "M": -2.6, ":": 4.1, "1": -2.9, "%": -9.0, "O": -5.0, "S": -5.6, "Q": -3.7, "'": -0.6, "Y": -5.8, "5": -0.9, "w": 0.7, "G": -5.2, "r": 2.7, "Z": -3.5, "P": 0.5, "3": -0.5, "W": -9.9, "H": -4.2, "U": -3.7};
+  const RD_CELLS = [[0, 0], [398.45, 0], [0, 286.15], [398.45, 286.15]];
+
+  function rileyDropCell(p, dx, dy, c) {
+    const draw = (x, y, size, text, maxPt) => {
+      let s = size;
+      while (maxPt && s > 6 && width('dotum', s, text) > maxPt * PT) s -= 0.25;
+      let off = 0, i = 0;
+      const head = Object.keys(RD_FIXED).find(k => text.startsWith(k));
+      for (const ch of text) {                       // 글자마다 Excel 인쇄본 위치에 놓는다
+        if (head && i < RD_FIXED[head].length) off = RD_FIXED[head][i];
+        p.text((x + off + dx - (dx && x > 100 ? 1.92 : 0)) * PT, (y + dy) * PT, s, 'dotum', ch, s / 35);   // 오른쪽 칸의 값은 인쇄본에서 1.92pt 왼쪽
+        off += width('dotum', s, ch) / PT + (RD_ADJ[ch] || 0) / 1000 * s;
+        i++;
+      }
+    };
+    draw(39.864, 35.3, 17.4, c.title, 350);
+    draw(39.744, 63.0, 16.08, 'Riley Blake Designs');
+    draw(39.744, 90.3, 16.08, 'PO NO : ' + c.po, 350);
+    draw(39.744, 118.46, 16.08, 'ITEM :  100% COTTON');
+    draw(39.744, 150.4, 16.08, 'DSN : ');
+    draw(109.82, 148.5, 12.36, c.patterns.join(', '), 280);
+    draw(39.744, 182.3, 16.08, 'COL :');
+    draw(109.82, 180.4, 12.36, c.colors.join(', '), 280);
+    draw(39.744, 210.1, 16.08, "Q'TY :");
+    draw(185.2, 210.1, 16.08, Number(c.total).toLocaleString('en-US') + ' YD');
+    draw(39.744, 237.8, 16.08, 'C/T NO : ');
+    draw(202.5, 237.8, 16.08, String(c.ct));
+    draw(39.744, 265.5, 16.08, 'MADE IN KOREA');
+  }
+
+  // ---------------------------------------------------------------- A4 쪽 만들기
+  const andoverCasePages = (cartons, barcodes) => cartons.map(c => {
+    const p = page(A4W, A4H);
+    S1.x.forEach(x => andoverCaseCell(p, x, c, barcodes));
+    return p;
+  });
+  // 묶음(letter)이 바뀌면 새 장. 한 장 = 2줄 x 2칸
+  function andoverCpnPages(cells, barcodes) {
+    const pages = [];
+    let p = null, n = 0, letter = null;
+    for (const c of cells) {
+      if (!p || n === 4 || c.letter !== letter) { p = page(A4W, A4H); pages.push(p); n = 0; letter = c.letter; }
+      andoverCpnCell(p, S2.x[n % 2], S2_TOP + Math.floor(n / 2) * S2.pitch, c, barcodes);
+      n++;
+    }
+    return pages;
+  }
+  const rileyCasePages = (cartons, barcodes) => cartons.map(c => {
+    const p = page(A4W, A4H);
+    R_CELLS.forEach(([col, row]) => rileyCaseCell(p, R.x0 + col * R.CUT_W, R.y0 + row * R.CUT_H, c, barcodes));
+    return p;
+  });
+  function rileyCpnPages(cells) {
+    const pages = [];
+    let p = null, n = 0, group = null;
+    for (const c of cells) {
+      if (!p || n === 4 || c.n !== group) { p = page(A4W, A4H); pages.push(p); n = 0; group = c.n; }
+      const [col, row] = R_CELLS[n];
+      rileyCpnCell(p, R.x0 + col * R.CUT_W, R.y0 + row * R.CUT_H, c);
+      n++;
+    }
+    return pages;
+  }
+  const andoverDropPages = cartons => cartons.map(c => {
+    const p = page(A4W, A4H);
+    [0, 1].forEach(col => andoverDropCell(p, 19.31 + col * 140.23, c));
+    return p;
+  });
+  const rileyDropPages = cartons => cartons.map(c => {
+    const p = page(841.68 * PT, 595.2 * PT);
+    RD_CELLS.forEach(([dx, dy]) => rileyDropCell(p, dx, dy, c));
+    return p;
+  });
+
+  // ---------------------------------------------------------------- 라벨 프린터: A4 한 칸을 라벨 크기에 맞춤
+  const LABEL = {ANDOVER: {w: 100, h: 150, copies: 2}, RILEY: {w: 150, h: 100, copies: 4}};
+  const CELL_BOX = {                                       // A4 에서 한 칸의 내용 영역 [x, y, w, h]
+    andoverCase: [15.67, 4, 129.52, 201], andoverDrop: [15.67, 18, 129.52, 172],
+    rileyCase: [8.5, 5.9, 140, 99.1], rileyDrop: [8.5, 5.9, 140, 99.1]
+  };
+  function toLabels(pages, kind, size) {
+    const box = CELL_BOX[kind], brand = kind.startsWith('andover') ? 'ANDOVER' : 'RILEY';
+    const lab = size || LABEL[brand];
+    const s = Math.min((lab.w - 2) / box[2], (lab.h - 2) / box[3], 1.05);
+    const tx = (lab.w - box[2] * s) / 2 - box[0] * s, ty = (lab.h - box[3] * s) / 2 - box[1] * s;
+    const out = [];
+    for (const src of pages) {
+      const ops = [];
+      for (const op of src.ops) {
+        const x = op[1], y = op[2];
+        if (x < box[0] - 2 || x > box[0] + box[2] || y < box[1] - 2 || y > box[1] + box[3] + 2) continue;   // 첫 칸만
+        if (op[0] === 't') ops.push(['t', x * s + tx, y * s + ty, op[3] * s, op[4], op[5], op[6] * s]);
+        else ops.push([op[0], x * s + tx, y * s + ty, op[3] * s, op[4] * s, op[5]]);
+      }
+      const p = {w: lab.w, h: lab.h, ops};
+      for (let i = 0; i < LABEL[brand].copies; i++) out.push(p);
+    }
+    return out;
+  }
+
+  return {setFonts, getFonts, width, andoverCasePages, andoverCpnPages, rileyCasePages, rileyCpnPages,
+    andoverDropPages, rileyDropPages, toLabels, LABEL, PT};
+});
+</script>
+<script>
+// labels.js 의 쪽 목록을 PDF 바이트로 만든다 (외부 라이브러리 없음).
+// Helvetica 는 PDF 기본 글꼴, 돋움·맑은 고딕은 본사 데이터의 윤곽선을 도형으로 그린다.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./labels.js'));
+  else root.Pdf = factory(root.Labels);
+})(this, function (Labels) {
+  'use strict';
+  const MM = 72 / 25.4;
+  const n = v => (Math.round(v * 1000) / 1000).toString();
+  const latin = s => { const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 255; return a; };
+
+  function b64bytes(b64) {
+    if (typeof atob === 'function') { const raw = atob(b64); return latin(raw); }
+    return new Uint8Array(Buffer.from(b64, 'base64'));
+  }
+
+  // 8비트 회색 PNG 의 IDAT 는 PDF 의 FlateDecode(PNG 예측자)에 그대로 넣을 수 있다
+  function pngImage(img) {
+    const b = b64bytes(img.png);
+    const u32 = o => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+    const parts = [];
+    let w = 0, h = 0, depth = 8;
+    for (let o = 8; o + 8 <= b.length;) {
+      const len = u32(o), type = String.fromCharCode(b[o + 4], b[o + 5], b[o + 6], b[o + 7]);
+      if (type === 'IHDR') { w = u32(o + 8); h = u32(o + 12); depth = b[o + 16]; if (b[o + 17] !== 0 || b[o + 20] !== 0) throw new Error('바코드 그림 형식이 맞지 않습니다'); }
+      if (type === 'IDAT') parts.push(b.subarray(o + 8, o + 8 + len));
+      o += 12 + len;
+    }
+    const data = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+    let at = 0;
+    for (const p of parts) { data.set(p, at); at += p.length; }
+    return {dict: `/Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceGray /BitsPerComponent ${depth} /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent ${depth} /Columns ${w} >>`, data};
+  }
+
+  // "M x y L x y Q cx cy x y Z" -> PDF 경로 (2차 곡선은 3차로)
+  function glyphPath(d) {
+    const out = [], re = /([MLQZ])([^MLQZ]*)/g;
+    let m, cx = 0, cy = 0;
+    while ((m = re.exec(d))) {
+      const v = m[2].trim() ? m[2].trim().split(/\s+/).map(Number) : [];
+      if (m[1] === 'M') { out.push(`${n(v[0])} ${n(v[1])} m`); [cx, cy] = v; }
+      else if (m[1] === 'L') { out.push(`${n(v[0])} ${n(v[1])} l`); [cx, cy] = v; }
+      else if (m[1] === 'Q') {
+        const [qx, qy, x, y] = v;
+        out.push(`${n(cx + 2 / 3 * (qx - cx))} ${n(cy + 2 / 3 * (qy - cy))} ${n(x + 2 / 3 * (qx - x))} ${n(y + 2 / 3 * (qy - y))} ${n(x)} ${n(y)} c`);
+        cx = x; cy = y;
+      } else out.push('h');
+    }
+    return out.join('\n');
+  }
+
+  // 여러 JPEG 쪽(패킹리스트)과 라벨 쪽을 함께 담을 수 있다. images = 본사 데이터의 barcodes
+  function build(pages, images) {
+    const objs = [null, null];                           // 1: Catalog, 2: Pages
+    const add = (dict, stream) => { objs.push({dict, stream}); return objs.length; };
+    const fontIds = {}, imageIds = {}, glyphIds = {};
+    const base = name => fontIds[name] || (fontIds[name] = add(`/Type /Font /Subtype /Type1 /BaseFont /${name === 'HB' ? 'Helvetica-Bold' : 'Helvetica'} /Encoding /WinAnsiEncoding`));
+    const image = key => imageIds[key] || (imageIds[key] = (() => { const im = pngImage(images[key]); return add(im.dict, im.data); })());
+    function glyph(font, ch, stroke) {
+      const id = font + (stroke ? 'B' : '') + '_' + ch.charCodeAt(0);
+      if (glyphIds[id]) return glyphIds[id];
+      const f = Labels.getFonts()[font], g = f.g[ch] || f.g['?'], u = f.upm;
+      const name = 'G' + Object.keys(glyphIds).length;
+      const body = g[1] ? glyphPath(g[1]) + (stroke ? '\nb' : '\nf') : '';
+      const ref = add(`/Type /XObject /Subtype /Form /BBox [${-u} ${-u} ${2 * u} ${2 * u}] /Resources << >>`, latin(body));
+      return (glyphIds[id] = {name, ref});
+    }
+
+    const kids = [];
+    for (const p of pages) {
+      const W = p.w * MM, H = p.h * MM, out = [], res = {font: {}, xo: {}};
+      if (p.jpg) {
+        const id = add(`/Type /XObject /Subtype /Image /Width ${p.jpg.w} /Height ${p.jpg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`, p.jpg.bytes);
+        res.xo.J = id;
+        out.push(`q ${n(W)} 0 0 ${n(H)} 0 0 cm /J Do Q`);
+      }
+      for (const op of p.ops || []) {
+        if (op[0] === 'r') out.push(`${n(op[1] * MM)} ${n(H - (op[2] + op[4]) * MM)} ${n(op[3] * MM)} ${n(op[4] * MM)} re f`);
+        else if (op[0] === 'i') {
+          const name = 'I' + image(op[5]);
+          res.xo[name] = image(op[5]);
+          out.push(`q ${n(op[3] * MM)} 0 0 ${n(op[4] * MM)} ${n(op[1] * MM)} ${n(H - (op[2] + op[4]) * MM)} cm /${name} Do Q`);
+        } else if (op[0] === 't') {
+          const [, x, y, size, font, text, stroke] = op;
+          if (font === 'H' || font === 'HB') {
+            res.font[font] = base(font);
+            const safe = text.replace(/[^\x20-\x7e]/g, '?').replace(/([\\()])/g, '\\$1');
+            out.push(`BT /${font} ${n(size)} Tf ${n(x * MM)} ${n(H - y * MM)} Td (${safe}) Tj ET`);
+          } else {
+            const f = Labels.getFonts()[font], s = size / f.upm;
+            let px = x * MM;
+            const py = H - y * MM;
+            out.push(stroke ? `q ${n(stroke / s)} w` : 'q');
+            for (const ch of text) {
+              const g = glyph(font, ch, !!stroke);
+              res.xo[g.name] = g.ref;
+              out.push(`q ${s.toFixed(7)} 0 0 ${s.toFixed(7)} ${n(px)} ${n(py)} cm /${g.name} Do Q`);
+              px += (f.g[ch] || f.g['?'])[0] * s;
+            }
+            out.push('Q');
+          }
+        }
+      }
+      const content = add('', latin(out.join('\n')));
+      const dict = o => Object.entries(o).map(([k, v]) => `/${k} ${v} 0 R`).join(' ');
+      kids.push(add(`/Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(W)} ${n(H)}] /Contents ${content} 0 R /Resources << /Font << ${dict(res.font)} >> /XObject << ${dict(res.xo)} >> >>`));
+    }
+    objs[0] = {dict: '/Type /Catalog /Pages 2 0 R'};
+    objs[1] = {dict: `/Type /Pages /Count ${kids.length} /Kids [${kids.map(k => k + ' 0 R').join(' ')}]`};
+
+    const chunks = [latin('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')];
+    let length = chunks[0].length;
+    const push = c => { chunks.push(c); length += c.length; };
+    const offsets = [];
+    objs.forEach((o, i) => {
+      offsets.push(length);
+      if (o.stream) {
+        push(latin(`${i + 1} 0 obj\n<< ${o.dict} /Length ${o.stream.length} >>\nstream\n`));
+        push(o.stream);
+        push(latin('\nendstream\nendobj\n'));
+      } else push(latin(`${i + 1} 0 obj\n<< ${o.dict} >>\nendobj\n`));
+    });
+    const xref = length;
+    push(latin(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offsets.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') +
+      `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`));
+    const all = new Uint8Array(length);
+    let at = 0;
+    for (const c of chunks) { all.set(c, at); at += c.length; }
+    return all;
+  }
+
+  return {build};
+});
+</script>
+<script>
+// 화면과 상관없는 업무 규칙: 오더 묶기, 케이스팩 계획, 드롭십 박스, 검사, 시트에 남길 줄.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../../numbering.js'));
+  else root.Model = factory(root.Numbering);
+})(this, function (Numbering) {
+  'use strict';
+  // 거래처 이름은 공개 코드에 두지 않는다. 본사 자료(channelNames)에서 채운다
+  const CHANNEL = {MAIN: '본채널'};
+  const BRAND = {ANDOVER: '앤도버', RILEY: '라일리'};
+  const uniq = a => [...new Set(a.filter(Boolean))];
+  const sum = a => a.reduce((s, v) => s + v, 0);
+  const letter = i => String.fromCharCode(65 + (i % 26));
+
+  // 오더리스트 DSN 'C18970-WHITE' + COLOR 'WHITE' -> 품번 'C18970'
+  function design(r) {
+    const tail = '-' + r.color;
+    return r.color && r.dsn.toUpperCase().endsWith(tail.toUpperCase()) ? r.dsn.slice(0, -tail.length) : r.dsn;
+  }
+
+  function items(data) {
+    Object.assign(CHANNEL, data.channelNames || {});
+    const cp = new Map(), dr = new Map();
+    for (const r of data.orders) {
+      if (r.kind === 'CP') {
+        const id = ['cp', r.brand, r.ch, r.order, r.len, r.dsn].join('|');
+        const it = cp.get(id) || {id, type: 'cp', brand: r.brand, ch: r.ch, order: r.order, len: r.len, cp: r.dsn, sets: 0,
+          pos: [], group: r.group, date: r.date, to: r.to, by: r.by};
+        it.sets += r.qty;
+        it.pos.push(r.po);
+        cp.set(id, it);
+      } else {
+        const id = ['dr', r.brand, r.ch, r.order].join('|');
+        const it = dr.get(id) || {id, type: 'dr', brand: r.brand, ch: r.ch, order: r.order, skus: new Map(), pos: [],
+          group: r.group, date: r.date, to: r.to, by: r.by};
+        const dsn = design(r), key = [dsn, r.color, r.len, r.po].join('~');
+        const s = it.skus.get(key) || {key, dsn, color: r.color, len: r.len, unit: r.unit, po: r.po, qty: 0};
+        s.qty += r.qty;
+        s.rolls = Math.max(1, Math.round(s.qty / r.len));
+        s.odd = Math.abs(s.qty - s.rolls * r.len) > 0.01;      // 필장으로 나누어 떨어지지 않음
+        it.skus.set(key, s);
+        it.pos.push(r.po);
+        dr.set(id, it);
+      }
+    }
+    const list = [...cp.values(), ...dr.values()];
+    for (const it of list) {
+      it.po = uniq(it.pos).join(', ');
+      if (it.skus) {
+        it.skus = [...it.skus.values()].sort((a, b) => a.dsn.localeCompare(b.dsn, 'en', {numeric: true}) || a.color.localeCompare(b.color));
+        it.lens = uniq(it.skus.map(s => s.len));
+      }
+    }
+    return list.sort((a, b) => a.order.localeCompare(b.order, 'en', {numeric: true}) || a.ch.localeCompare(b.ch) || (a.len || 0) - (b.len || 0));
+  }
+
+  const collection = (data, it) => it.brand === 'ANDOVER' ? (data.collections[it.order] || String(it.group || '').toUpperCase()) : '';
+  const shortName = c => { const i = c.toUpperCase().indexOf(' BY '); return (i >= 0 ? c.slice(0, i) : c).trim(); };
+  const titles = (data, brand, ch) => (data.titles[brand] || {})[ch] ||
+    (brand === 'ANDOVER' ? ['ANDOVER FABRICS INC'] : [CHANNEL[ch] || ch, 'Riley Blake Designs']);
+  function dropLine(data, brand, ch) {                     // 케이스팩 카톤마크 맨 위 줄 (본채널은 없음)
+    if (ch === 'MAIN') return '';
+    const own = ((data.caseDropLine || {})[brand] || {})[ch];
+    if (own) return own;
+    const t = titles(data, brand, ch);
+    return t.length > 1 ? t[0] : '';
+  }
+
+  // ---------------------------------------------------------------- 케이스팩
+  // CP 이름 끝 숫자 = 전체 SKU 수. 구성 문서가 없으면 한 카톤 12개를 넘지 않게 고르게 나눈다
+  function splitSkus(cp) {
+    const m = /-(\d+)\s*$/.exec(cp), total = m ? +m[1] : 0;
+    if (!total) return [0];
+    const k = Math.ceil(total / 12), base = Math.floor(total / k), extra = total - base * k;
+    return Array.from({length: k}, (_, i) => base + (i < extra ? 1 : 0));
+  }
+
+  function newCaseJob(data, it) {
+    const doc = it.brand === 'ANDOVER' ? data.casepack[it.order + '|' + it.len] : null;
+    const first = /CP\d+-(\d{5})/.exec(it.cp);
+    const blank = () => ({items: [], n: 0, count: it.sets, fixed: 0,
+      dsnFrom: it.brand === 'RILEY' && first ? 'C' + first[1] : '', dsnTo: '', colorFrom: '', colorTo: ''});
+    const groups = doc
+      ? doc.lists.map(l => ({...blank(), items: l.items.map(x => ({dsn: x.dsn, color: x.color, style: x.style}))}))
+      : splitSkus(it.cp).map(n => ({...blank(), n}));
+    const style = (doc && doc.lists[0].items[0].style) || (it.ch === 'MAKOWER' ? 'MU' : 'A');
+    const job = {id: it.id, type: 'cp', brand: it.brand, ch: it.ch, order: it.order, len: it.len, cp: it.cp, sets: it.sets,
+      po: it.po, collection: collection(data, it), style, source: doc ? 'buyer' : 'manual', groups, start: 0, printed: {}, rev: 0};
+    job.orig = JSON.stringify(groups.map(g => g.items.map(x => x.dsn + '~' + x.color).concat(g.n)));
+    return job;
+  }
+
+  const size = g => g.items.length || g.n || 0;
+  const changed = job => job.source === 'buyer' && JSON.stringify(job.groups.map(g => g.items.map(x => x.dsn + '~' + x.color).concat(g.n))) !== job.orig;
+
+  // 묶음별 카톤 번호. 시작 번호를 넣기 전에는 번호가 없다
+  function ranges(job) {
+    if (!job.start) return job.groups.map(() => ({start: null, end: null}));
+    return Numbering.assign(job.groups.map(g => ({count: g.count, set: job.order + '|' + job.len, fixed: g.fixed || undefined})),
+      {type: 'cp', start: job.start});
+  }
+
+  function caseCartons(data, job) {
+    const drop = dropLine(data, job.brand, job.ch), r = ranges(job), out = [];
+    job.groups.forEach((g, gi) => {
+      if (r[gi].start === null) return;
+      for (let ct = r[gi].start; ct <= r[gi].end; ct++) {
+        const k = size(g);
+        out.push(job.brand === 'ANDOVER'
+          ? {style: job.style, pattern: job.cp, colors: k, letter: letter(gi), groups: job.groups.length, collection: job.collection,
+             po: job.po, pcs: k, yds: job.len * k, ct, drop, gi}
+          : {po: job.po, cp: job.cp, skus: k, qty: job.len * k, ct, drop, gi});
+      }
+    });
+    return out;
+  }
+
+  function caseCpn(job) {
+    const r = ranges(job), out = [];
+    job.groups.forEach((g, gi) => {
+      if (r[gi].start === null) return;
+      for (let ct = r[gi].start; ct <= r[gi].end; ct++) {
+        out.push(job.brand === 'ANDOVER'
+          ? {short: shortName(job.collection), cp: job.cp, letter: letter(gi), n: gi + 1, m: job.groups.length, ct}
+          : {po: job.po, cp: job.cp, n: gi + 1, m: job.groups.length, ct});
+      }
+    });
+    return out;
+  }
+
+  // 막아야 할 문제(errors)와 알려 줄 것(warnings)
+  function checkCase(job, others) {
+    const errors = [], warnings = [], r = ranges(job);
+    if (!job.start) errors.push('시작 카톤번호를 넣으세요');
+    job.groups.forEach((g, i) => {
+      if (!size(g)) errors.push(`묶음 ${letter(i)}: 컬러(SKU) 수가 없습니다`);
+      if (!g.count) errors.push(`묶음 ${letter(i)}: 카톤 수가 0 입니다`);
+      if (g.count !== job.sets) warnings.push(`묶음 ${letter(i)}: 카톤 수 ${g.count} (오더리스트 ${job.sets})`);
+    });
+    const used = new Set();
+    r.forEach(x => { if (x.start !== null) for (let n = x.start; n <= x.end; n++) { if (used.has(n)) errors.push(`카톤번호 ${n} 이 묶음끼리 겹칩니다`); used.add(n); } });
+    for (const o of others || []) {
+      if (o.id === job.id || o.type !== 'cp' || o.brand !== job.brand) continue;
+      const hit = [];
+      ranges(o).forEach(x => { if (x.start !== null) for (let n = x.start; n <= x.end; n++) if (used.has(n)) hit.push(n); });
+      if (hit.length) warnings.push(`${o.order} ${o.len}Y ${o.cp} 와 번호 ${hit[0]}~${hit[hit.length - 1]} 이 겹칩니다`);
+    }
+    return {errors: uniq(errors), warnings};
+  }
+
+  // ---------------------------------------------------------------- 드롭십
+  function newDropJob(data, it) {
+    return {id: it.id, type: 'dr', brand: it.brand, ch: it.ch, order: it.order, po: it.po, collection: collection(data, it),
+      style: it.ch === 'MAKOWER' ? 'MU' : 'A', skus: it.skus.map(s => ({...s})), boxes: [], seq: 0, rev: 0};
+  }
+  // 새 오더리스트의 수량을 반영하되 담은 것은 그대로 둔다. 바뀐 품목 목록을 돌려준다
+  function refreshDrop(job, it) {
+    const old = new Map(job.skus.map(s => [s.key, s])), notes = [];
+    for (const s of it.skus) {
+      const o = old.get(s.key);
+      if (!o) notes.push(`추가: ${s.dsn} ${s.color} ${s.rolls}롤`);
+      else if (o.rolls !== s.rolls) notes.push(`수량 변경: ${s.dsn} ${s.color} ${o.rolls} → ${s.rolls}롤`);
+      old.delete(s.key);
+    }
+    const packed = packedMap(job);
+    const keep = [...old.values()].filter(s => packed.get(s.key));
+    old.forEach(s => notes.push(`빠짐: ${s.dsn} ${s.color}`));
+    job.skus = it.skus.map(s => ({...s})).concat(keep.map(s => ({...s, rolls: 0, gone: true})));
+    job.po = it.po;
+    return notes;
+  }
+
+  function packedMap(job) {
+    const m = new Map();
+    for (const b of job.boxes) for (const [k, v] of Object.entries(b.items)) m.set(k, (m.get(k) || 0) + v);
+    return m;
+  }
+  const remaining = job => { const m = packedMap(job); return new Map(job.skus.map(s => [s.key, s.rolls - (m.get(s.key) || 0)])); };
+
+  const NAMES = '가나다라마바사아자차카타파하';
+  function addBox(job, no) {
+    const used = new Set(job.boxes.map(b => b.name));
+    let name = [...NAMES].find(c => !used.has(c)) || String(++job.seq + NAMES.length);
+    const box = {id: 'b' + (++job.seq), name, no: no || null, items: {}, closed: false, printed: false};
+    job.boxes.push(box);
+    return box;
+  }
+  function put(box, key, n) {
+    box.items[key] = (box.items[key] || 0) + n;
+    if (box.items[key] <= 0) delete box.items[key];
+    box.printed = false;
+  }
+
+  function boxInfo(job, box) {
+    const lines = job.skus.filter(s => box.items[s.key]).map(s => ({...s, n: box.items[s.key]}));
+    const units = uniq(lines.map(s => s.unit));
+    return {lines, pcs: sum(lines.map(s => s.n)), total: sum(lines.map(s => s.n * s.len)), unit: units[0] || (job.ch === 'MAKOWER' ? 'MTS' : 'YDS'),
+      patterns: uniq(lines.map(s => s.dsn)), colors: uniq(lines.map(s => s.color)), po: uniq(lines.map(s => s.po)).join(', ')};
+  }
+
+  function setNumber(job, box, no, how) {                  // how: 'swap' | 'merge' | undefined
+    const other = job.boxes.find(b => b !== box && b.no === no);
+    if (!other) { box.no = no; box.printed = false; return box; }
+    if (how === 'swap') { other.no = box.no; box.no = no; other.printed = box.printed = false; return box; }
+    if (how === 'merge') {
+      for (const [k, v] of Object.entries(box.items)) put(other, k, v);
+      job.boxes.splice(job.boxes.indexOf(box), 1);
+      return other;
+    }
+    return null;                                           // 겹침: 어떻게 할지 물어야 한다
+  }
+  const nextNumber = (job, start) => Numbering.nextBox(job.boxes.map(b => b.no).filter(Boolean), start);
+
+  function checkDrop(job) {
+    const errors = [], warnings = [], nos = job.boxes.map(b => b.no).filter(Boolean).sort((a, b) => a - b);
+    for (let i = 1; i < nos.length; i++) if (nos[i] === nos[i - 1]) errors.push(`카톤번호 ${nos[i]} 이 두 번 있습니다`);
+    const gaps = [];
+    for (let i = 1; i < nos.length; i++) for (let n = nos[i - 1] + 1; n < nos[i] && gaps.length < 10; n++) gaps.push(n);
+    if (gaps.length) warnings.push('빈 번호: ' + gaps.join(', '));
+    const left = [...remaining(job).values()];
+    const short = sum(left.filter(v => v > 0)), over = -sum(left.filter(v => v < 0));
+    if (short) warnings.push(`안 담은 롤 ${short}개`);
+    if (over) warnings.push(`오더보다 더 담은 롤 ${over}개`);
+    const filled = job.boxes.filter(b => Object.keys(b.items).length);
+    const open = filled.filter(b => !b.closed).length, unprinted = filled.filter(b => b.closed && !b.printed).length;
+    if (open) warnings.push(`마감 안 한 박스 ${open}개`);
+    if (unprinted) warnings.push(`라벨 안 뽑은 박스 ${unprinted}개`);
+    return {errors, warnings};
+  }
+  const closedBoxes = job => job.boxes.filter(b => b.no && Object.keys(b.items).length && b.closed).sort((a, b) => a.no - b.no);
+
+  function dropCartons(data, job, boxes) {
+    const t = titles(data, job.brand, job.ch);
+    return boxes.map(b => {
+      const x = boxInfo(job, b);
+      return job.brand === 'ANDOVER'
+        ? {titles: t, style: job.style, patterns: x.patterns, colors: x.colors, collection: job.collection, po: x.po, pcs: x.pcs,
+           total: x.total, unit: x.unit, ct: b.no}
+        : {title: t[0], po: x.po, patterns: x.patterns, colors: x.colors, total: x.total, ct: b.no};
+    });
+  }
+
+  // ---------------------------------------------------------------- 시트 '패킹' 탭 줄
+  // [바이어, 채널, 오더, 구분, 카톤번호, DSN, COLOR, 롤 수, 야드]
+  function packRows(job) {
+    if (job.type === 'cp') {
+      const r = ranges(job);
+      return job.groups.map((g, i) => r[i].start === null ? null : [BRAND[job.brand], CHANNEL[job.ch] || job.ch, job.order, 'CP ' + job.len + 'Y',
+        r[i].start + '~' + r[i].end, job.cp, letter(i) + ' · ' + size(g) + 'SKU', g.count * size(g), g.count * size(g) * job.len]).filter(Boolean);
+    }
+    const out = [];
+    for (const b of [...job.boxes].sort((a, c) => (a.no || 1e9) - (c.no || 1e9))) {
+      for (const s of boxInfo(job, b).lines) out.push([BRAND[job.brand], CHANNEL[job.ch] || job.ch, job.order, 'DR ' + s.len + (s.unit === 'MTS' ? 'M' : 'Y'),
+        b.no || '(' + b.name + ')', s.dsn, s.color, s.n, s.n * s.len]);
+    }
+    return out;
+  }
+
+  return {CHANNEL, BRAND, items, collection, shortName, titles, dropLine, splitSkus, newCaseJob, size, changed, ranges, caseCartons,
+    caseCpn, checkCase, newDropJob, refreshDrop, packedMap, remaining, addBox, put, boxInfo, setNumber, nextNumber, checkDrop,
+    closedBoxes, dropCartons, packRows, letter, design};
+});
+</script>
+<script>
+// 패킹리스트 그림: 지금 공장에서 손으로 쓰는 양식(DESIEN · BOXNO · COLOR · DETAILS · TOTAL)에 값을 채운다.
+// A4 세로를 150dpi 캔버스로 그려 PDF 한 쪽(JPEG)으로 만든다.
+(function (root) {
+  'use strict';
+  const W = 1240, H = 1754, LEFT = 70, FONT = "'Malgun Gothic','Noto Sans KR',sans-serif";
+  const COLS = [120, 110, 130].concat(Array(10).fill(58)).concat([100]);   // DESIEN BOXNO COLOR DETAILS×10 TOTAL
+  const X = COLS.reduce((a, w) => a.concat(a[a.length - 1] + w), [LEFT]);
+  const RIGHT = X[X.length - 1], ROW = 46, TOP = 300, MAXROWS = 28;
+  const comma = v => Number(v).toLocaleString('en-US');
+
+  function sheet(head, pageNo) {
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#111'; g.strokeStyle = '#222'; g.lineWidth = 1.5;
+    g.textBaseline = 'middle';
+    const text = (t, x, y, size, align, bold, maxW) => {
+      g.font = `${bold ? '700 ' : ''}${size}px ${FONT}`;
+      g.textAlign = align || 'left';
+      g.fillText(String(t), x, y, maxW);
+    };
+    const line = (x1, y1, x2, y2, w) => { g.lineWidth = w || 1.5; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+    g.letterSpacing = '6px';
+    text('PACKING LIST', W / 2, 80, 46, 'center', true);
+    g.letterSpacing = '0px';
+    line(W / 2 - 200, 112, W / 2 + 200, 112, 2);
+    const field = (label, value, x, y, w) => {
+      text(label, x, y, 24);
+      text(value, x + 140 + (w - 140) / 2, y - 2, 30, 'center', true, w - 150);
+      line(x + 130, y + 22, x + w, y + 22, 1);
+    };
+    field('회사명', head.maker, LEFT, 170, 440);
+    field('거래처·품명', head.vendor, LEFT, 232, 440);
+    field('ORDER NO', head.order, 640, 170, 520);
+    field('ORDER 량', head.qty, 640, 232, 520);
+    if (head.date) text(head.date, RIGHT, 118, 22, 'right');
+    text('P-' + pageNo, RIGHT, H - 50, 28, 'right');
+    // 제목 줄
+    const y = TOP - ROW;
+    ['DESIEN', 'BOXNO', 'COLOR'].forEach((t, i) => text(t, (X[i] + X[i + 1]) / 2, y + ROW / 2, 22, 'center', true));
+    text('DETAILS', (X[3] + X[13]) / 2, y + ROW / 2, 22, 'center', true);
+    text('TOTAL', (X[13] + X[14]) / 2, y + ROW / 2, 22, 'center', true);
+    line(LEFT, y, RIGHT, y); line(LEFT, TOP, RIGHT, TOP, 2.5);
+    [0, 1, 2, 3, 13, 14].forEach(i => line(X[i], y, X[i], TOP));
+    return {c, g, text, line, rows: 0};
+  }
+  // 값 한 줄. cells = [design, box, color, detail0.., total]
+  function row(s, cells, opts) {
+    const y = TOP + s.rows * ROW, o = opts || {};
+    s.line(LEFT, y + ROW, RIGHT, y + ROW, o.end ? 4 : 1.2);
+    X.forEach(x => s.line(x, y, x, y + ROW, 1.2));
+    const at = (i, v, size, bold) => { if (v !== undefined && v !== '') s.text(v, (X[i] + X[i + 1]) / 2, y + ROW / 2, size, 'center', bold, X[i + 1] - X[i] - 6); };
+    at(0, cells.design, 26, true);
+    at(1, cells.box, 28, true);
+    at(2, cells.color, 24);
+    (cells.details || []).forEach((v, i) => at(3 + i, v, 26));
+    at(13, cells.total, 26, true);
+    if (o.out !== undefined) {
+      s.text(o.out, RIGHT + 8, y + ROW / 2, 26, 'left', true, W - RIGHT - 12);
+      s.line(RIGHT + 6, y + ROW - 6, W - 8, y + ROW - 6, 1.5);
+    }
+    s.rows++;
+  }
+
+  // head: {maker, vendor, order, qty, date}
+  // blocks: [{dsnFrom, dsnTo, boxFrom, boxTo, colorFrom, colorTo, len, skus, total, sum, label}]
+  function caseSheets(head, blocks) {
+    const pages = [];
+    let s = null;
+    for (const b of blocks) {
+      if (!s || s.rows + 7 > MAXROWS) { s = sheet(head, pages.length + 1); pages.push(s.c); }
+      const det = [b.len, '×', b.skus];
+      row(s, {design: b.dsnFrom, box: b.boxFrom, color: b.colorFrom, details: det, total: comma(b.total)});
+      row(s, {}); row(s, {});
+      row(s, {design: '↓', box: '↓', color: b.colorFrom || b.colorTo ? '↓' : '', details: ['', '↓', ''], total: '↓'});
+      row(s, {}); row(s, {design: b.label});
+      row(s, {design: b.dsnTo, box: b.boxTo, color: b.colorTo, details: det, total: comma(b.total)}, {end: true, out: comma(b.sum)});
+    }
+    return pages;
+  }
+
+  // boxes: [{no, rows:[{dsn, color, len, n, unit}], total}], grand = 담은 합계
+  function dropSheets(head, boxes, grand) {
+    const pages = [];
+    let s = null;
+    const next = () => { s = sheet(head, pages.length + 1); pages.push(s.c); };
+    for (const b of boxes) {
+      if (!s || s.rows + Math.min(b.rows.length + 1, 8) > MAXROWS) next();
+      b.rows.forEach((r, i) => {
+        if (s.rows >= MAXROWS - 1) next();
+        row(s, {design: r.dsn, box: i === 0 || s.rows === 0 ? b.no : '', color: `${r.color} (${r.len * r.n})`,
+          details: [r.len, '×', r.n], total: comma(r.len * r.n)});
+      });
+      row(s, {color: '', total: ''}, {end: true, out: comma(b.total)});
+    }
+    if (s) s.text(grand, RIGHT, H - 100, 30, 'right', true);
+    return pages;
+  }
+
+  // 캔버스 -> pdf.js 의 JPEG 쪽
+  function toPage(canvas) {
+    const url = canvas.toDataURL('image/jpeg', 0.9), raw = atob(url.split(',')[1]);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return {w: 210, h: 297, jpg: {w: canvas.width, h: canvas.height, bytes}, ops: []};
+  }
+
+  root.Packing = {caseSheets, dropSheets, toPage};
+})(this);
+</script>
+<script>
+// DR 공장 화면. 상태는 이 기기에 저장하고, 주소·받기 코드가 있으면 구글 시트에도 올린다.
+(function () {
+  'use strict';
+  const M = window.Model, L = window.Labels, Pdf = window.Pdf, P = window.Packing;
+  const $ = s => document.querySelector(s);
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const comma = v => Number(v).toLocaleString('en-US');
+  const LS = {get(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (_) { return d; } },
+              set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('이 기기에 저장하지 못했습니다'); } }};
+  // 주소는 비밀이 아니다. 자료는 받기 코드가 맞아야 내려온다
+  const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzVT5Sf-anliUGyiLWh358w42A-gVcib8ytdQ3dvujIu-QKl5k5YraUDDoHLXbb5-NTCQ/exec';
+  let data = null, items = [], jobs = LS.get('dr_jobs', {}), cfg = LS.get('dr_settings', {url: DEFAULT_URL, code: ''});
+  let view = {name: 'home'}, tab = LS.get('dr_tab', 'cp'), brand = LS.get('dr_brand', ''), query = '', server = {}, sel = null, takeAll = false;
+
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.className = 'on'; clearTimeout(t._h); t._h = setTimeout(() => t.className = '', 3200); }
+
+  // ---------------------------------------------------------------- 자료
+  function db(mode, value) {
+    return new Promise((ok, no) => {
+      const open = indexedDB.open('dr-factory', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv');
+      open.onerror = () => no(open.error);
+      open.onsuccess = () => {
+        const store = open.result.transaction('kv', mode).objectStore('kv');
+        const req = mode === 'readonly' ? store.get('data') : store.put(value, 'data');
+        req.onsuccess = () => ok(req.result);
+        req.onerror = () => no(req.error);
+      };
+    });
+  }
+  function useData(d) {
+    if (!d || !Array.isArray(d.orders) || !d.fonts) throw new Error('DR 자료 파일이 아닙니다');
+    data = d;
+    L.setFonts(d.fonts);
+    items = M.items(d);
+    for (const it of items) {                       // 작업 중인 드롭십은 새 수량을 반영
+      const job = jobs[it.id];
+      if (job && job.type === 'cp' && (job.sets !== it.sets || job.po !== it.po)) { job.sets = it.sets; job.po = it.po; saveLocal(); }   // 카톤 수는 그대로, 경고로 알린다
+      if (job && job.type === 'dr') {
+        const notes = M.refreshDrop(job, it);
+        if (notes.length) { job.changes = notes; saveLocal(); }
+      }
+    }
+  }
+  const api = async body => {
+    const res = await fetch(cfg.url, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({code: cfg.code, ...body})});
+    return res.json();
+  };
+  async function refresh(quiet) {
+    if (!cfg.url || !cfg.code) { if (!quiet) toast('설정에서 주소와 받기 코드를 넣으세요'); return; }
+    try {
+      const r = await api({action: 'getdata', have: data ? data.made : ''});
+      if (!r.ok) throw new Error(r.error);
+      if (!r.same) { const d = JSON.parse(r.data); useData(d); await db('readwrite', d); if (!quiet) toast('새 자료를 받았습니다 (' + d.made + ')'); }
+      else if (!quiet) toast('최신 자료입니다');
+      const list = await api({action: 'getjobs'});
+      if (list.ok) { server = {}; list.jobs.forEach(j => server[j.id] = j); }
+    } catch (e) { if (!quiet) toast('받지 못했습니다: ' + e.message); }
+    render();
+  }
+
+  // ---------------------------------------------------------------- 저장
+  const saveLocal = () => LS.set('dr_jobs', jobs);
+  const pushTimers = {};
+  function save(job) {
+    job.dirty = true;
+    job.updated = new Date().toISOString();
+    saveLocal();
+    clearTimeout(pushTimers[job.id]);
+    pushTimers[job.id] = setTimeout(() => push(job), 4000);
+  }
+  async function push(job, force) {
+    if (!cfg.url || !cfg.code || !navigator.onLine) return;
+    const stamp = job.updated;
+    try {
+      const {dirty, conflict, changes, ...body} = job;
+      const r = await api({action: 'savejob', job: body, base: job.rev || 0, force: !!force, rows: M.packRows(job),
+        summary: `${M.BRAND[job.brand]} ${job.order} ${M.CHANNEL[job.ch] || job.ch} ${job.type === 'cp' ? '케이스팩 ' + job.len + 'Y' : '드롭십'}`});
+      if (r.ok) { job.rev = r.rev; job.conflict = null; if (job.updated === stamp) job.dirty = false; saveLocal(); }
+      else if (r.conflict) { job.conflict = {rev: r.rev, at: r.at}; saveLocal(); render(); }
+      else toast(r.error);
+    } catch (_) { /* 연결되면 다음 저장 때 다시 올린다 */ }
+    const s = $('#sync'); if (s) s.textContent = syncText(job);
+  }
+  const syncText = job => !cfg.url ? '이 기기에 저장됨' : job.dirty ? '저장됨 · 올리기 대기' : '저장·공유됨';
+  async function pull(id) {
+    try {
+      const r = await api({action: 'getjob', id});
+      if (!r.ok) throw new Error(r.error);
+      jobs[id] = {...r.job, rev: r.rev, dirty: false, conflict: null};
+      saveLocal();
+      return true;
+    } catch (e) { toast('불러오지 못했습니다: ' + e.message); return false; }
+  }
+
+  // ---------------------------------------------------------------- 공용 창
+  let modalDo = null;
+  function modal(html, on) { $('#modal').innerHTML = `<div class="box">${html}</div>`; $('#modal').className = 'on'; modalDo = on; }
+  const close = () => { $('#modal').className = ''; $('#modal').innerHTML = ''; modalDo = null; };
+  function choose(title, options) {
+    modal(`<h3>${esc(title)}</h3>${options.map((o, i) => `<button class="btn g wide" data-m="${i}">${esc(o[0])}</button>`).join('')}<button class="btn off wide" data-m="x">취소</button>`,
+      m => { close(); if (m !== 'x') options[+m][1](); });
+  }
+  function keypad(title, value, done, extra) {
+    let v = value ? String(value) : '', fresh = true;
+    const draw = () => modal(`<h3>${esc(title)}</h3><div class="num">${esc(v) || '&nbsp;'}</div><div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '지움', '0', '확인']
+      .map(k => `<button data-m="${k}">${k}</button>`).join('')}</div>${(extra || []).map((e, i) => `<button class="btn g wide" data-m="e${i}">${esc(e[0])}</button>`).join('')}<button class="btn off wide" data-m="x">취소</button>`, press);
+    const press = m => {
+      if (m === 'x') return close();
+      if (m === '확인') { close(); return done(v ? +v : 0); }
+      if (m[0] === 'e') { close(); return extra[+m.slice(1)][1](); }
+      if (m === '지움') v = v.slice(0, -1);
+      else v = (fresh ? '' : v).slice(0, 5) + m;
+      fresh = false;
+      draw();
+    };
+    draw();
+  }
+  function ask(title, value, done) {
+    modal(`<h3>${esc(title)}</h3><input id="ask" value="${esc(value)}"><button class="btn wide" data-m="ok">확인</button><button class="btn off wide" data-m="x">취소</button>`,
+      m => { const v = $('#ask') ? $('#ask').value.trim() : ''; close(); if (m === 'ok') done(v); });
+    $('#ask').focus();
+  }
+
+  // ---------------------------------------------------------------- 파일
+  const pdfFile = (name, bytes) => new File([bytes], name.replace(/[\\/:*?"<>|]/g, ' '), {type: 'application/pdf'});
+  function download(file) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  async function send(files) {
+    try {
+      if (navigator.canShare && navigator.canShare({files})) { await navigator.share({files}); return; }
+    } catch (e) { if (e.name === 'AbortError') return; }
+    files.forEach(download);
+    toast('다운로드 폴더에 저장했습니다. 카톡 [+] → 파일에서 보내 주세요');
+  }
+  function offer(title, files, note) {          // 공유는 사용자가 누른 순간에만 되므로 버튼을 한 번 더 둔다
+    modal(`<h3>${esc(title)}</h3><ul class="files">${files.map(f => `<li>${esc(f.name)} <small>${comma(Math.ceil(f.size / 1024))}KB</small></li>`).join('')}</ul>` +
+      `<p class="lbl">${esc(note || '')}</p><button class="btn k wide" data-m="share">보내기 (카톡 · Zebra Print)</button><button class="btn g wide" data-m="save">파일 저장</button><button class="btn off wide" data-m="x">닫기</button>`,
+      m => { if (m === 'share') send(files); else if (m === 'save') files.forEach(download); else close(); });
+  }
+
+  // ---------------------------------------------------------------- 그리기
+  const bar = (title, sub, back) => `<header>${back ? '<button data-a="home" aria-label="목록">←</button>' : ''}<div><b>${esc(title)}</b><small>${esc(sub || '')}</small></div>${back ? '<span id="sync"></span>' : '<button data-a="settings">설정</button>'}</header>`;
+  function render() {
+    const y = window.scrollY;
+    $('#app').innerHTML = view.name === 'settings' ? viewSettings() : view.name === 'cp' ? viewCase() : view.name === 'dr' ? viewDrop() : viewHome();
+    window.scrollTo(0, y);
+    const job = jobs[view.id];
+    if (job && $('#sync')) $('#sync').textContent = syncText(job);
+  }
+  function status(it) {
+    const job = jobs[it.id], s = server[it.id];
+    if (!job) return s ? ['다른 기기 작업', 'o'] : ['대기', ''];
+    if (job.type === 'cp') return Object.keys(job.printed).length ? ['라벨 출력', 'ok'] : ['작업 중', 'o'];
+    const boxes = job.boxes.filter(b => Object.keys(b.items).length);
+    if (!boxes.length) return ['대기', ''];
+    return [...M.remaining(job).values()].every(v => v <= 0) && boxes.every(b => b.printed) ? ['완료', 'ok'] : ['작업 중', 'o'];
+  }
+  function cards() {
+    const q = query.trim().toUpperCase();
+    const list = items.filter(it => it.type === tab && (!brand || it.brand === brand) &&
+      (!q || [it.order, it.cp, it.po, it.group, M.CHANNEL[it.ch]].join(' ').toUpperCase().includes(q)));
+    return list.map(it => {
+      const [label, cls] = status(it);
+      const sub = it.type === 'cp' ? `${it.cp} · ${it.sets}세트 · PO ${it.po}` : `${it.skus.length}품목 · ${comma(it.skus.reduce((s, k) => s + k.rolls, 0))}롤 · PO ${it.po}`;
+      return `<button class="card item" data-a="open" data-id="${esc(it.id)}"><div class="row between"><b>${esc(it.order)} · ${esc(M.CHANNEL[it.ch] || it.ch)} · ${esc(it.type === 'cp' ? it.len + 'Y' : it.lens.map(n => n + (it.ch === 'MAKOWER' ? 'M' : 'Y')).join('·'))}</b><span class="tag ${cls}">${label}</span></div>` +
+        `<div class="lbl">${esc(M.BRAND[it.brand])} · ${esc(it.group)} · ${esc(sub)}${it.date ? ' · 출고 ' + esc(it.date) : ''}</div></button>`;
+    }).join('') || '<p class="lbl">해당하는 오더가 없습니다.</p>';
+  }
+  function viewHome() {
+    if (!data) return bar('DR 공장', '케이스팩 · 드롭십 DR') + `<main><div class="card"><b>자료가 없습니다</b><p class="lbl">설정에서 주소와 받기 코드를 넣거나, 본사가 준 자료 파일을 여세요.</p></div><button class="btn wide" data-a="settings">설정 열기</button></main>`;
+    const tabs = [['cp', '케이스팩'], ['dr', '드롭십 DR']].map(([k, t]) => `<button class="seg ${tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
+    const brands = [['', '전체'], ['ANDOVER', '앤도버'], ['RILEY', '라일리']].map(([k, t]) => `<button class="chip ${brand === k ? 'hit' : ''}" data-a="brand" data-v="${k}">${t}</button>`).join('');
+    const notes = data.notes && data.notes.length ? `<details><summary>자료 알림 ${data.notes.length}건</summary>${data.notes.map(n => `<div class="lbl">${esc(n)}</div>`).join('')}</details>` : '';
+    return bar('DR 공장', `자료 ${data.made} · 오더리스트 ${data.source}`) +
+      `<main><div class="row between"><div class="row">${tabs}</div><button class="chip" data-a="refresh">새로고침</button></div><div class="row">${brands}<input id="q" placeholder="오더번호·CP·PO 검색" value="${esc(query)}"></div>${notes}<div id="list">${cards()}</div></main>`;
+  }
+  function viewSettings() {
+    return bar('설정', '', true) + `<main><div class="card"><label>주소 (Apps Script 웹 앱 URL)<input id="url" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>` +
+      `<label>받기 코드<input id="code" value="${esc(cfg.code)}" autocapitalize="characters"></label><button class="btn wide" data-a="saveCfg">저장하고 자료 받기</button></div>` +
+      `<div class="card"><b>파일로 불러오기</b><p class="lbl">본사 프로그램의 [파일로 저장] 자료(dr_data.json)</p><input type="file" id="file" accept=".json,application/json"></div>` +
+      `<p class="lbl">${data ? '현재 자료 ' + esc(data.made) : '자료 없음'}</p></main>`;
+  }
+
+  // ---------------------------------------------------------------- 케이스팩
+  function viewCase() {
+    const job = jobs[view.id], R = M.ranges(job), andover = job.brand === 'ANDOVER';
+    const tagText = job.source !== 'buyer' ? '직접 입력' : M.changed(job) ? '현장 수정' : '바이어 구성';
+    const others = Object.values(jobs);
+    const chk = M.checkCase(job, others);
+    const groups = job.groups.map((g, i) => {
+      const n = M.size(g);
+      const chips = g.items.length ? g.items.map((x, k) => `<button class="chip" data-a="sku" data-g="${i}" data-k="${k}">${esc(x.dsn)}-${esc(x.color)}</button>`).join('') + `<button class="chip" data-a="addSku" data-g="${i}">＋ 컬러</button>` :
+        `<span class="lbl">SKU 수</span><button class="field" data-a="skuCount" data-g="${i}">${g.n || ''}</button>`;
+      const design = andover ? '' : `<div class="row"><span class="lbl">패킹리스트 품번·컬러</span>${[['dsnFrom', '첫 품번'], ['dsnTo', '끝 품번'], ['colorFrom', '첫 컬러'], ['colorTo', '끝 컬러']]
+        .map(([k, t]) => `<input class="small" data-g="${i}" data-f="${k}" placeholder="${t}" value="${esc(g[k])}">`).join('')}</div>`;
+      return `<div class="card on"><div class="row between"><b>묶음 ${M.letter(i)} · ${n}${andover ? '컬러' : ' SKU'} · ${n * job.len} YDS/카톤</b><span class="tag">${tagText}</span></div><div class="row">${chips}</div>` +
+        `<div class="row"><span class="lbl">카톤 수</span><button class="field" data-a="count" data-g="${i}">${g.count}</button><span class="lbl">시작 번호</span><button class="field ${g.fixed || !i ? '' : 'auto'}" data-a="first" data-g="${i}">${R[i].start == null ? '' : R[i].start}</button>` +
+        `<b>${R[i].start == null ? '' : '→ ' + R[i].start + ' ~ ' + R[i].end}</b></div>${design}</div>`;
+    }).join('');
+    const total = job.groups.reduce((s, g) => s + g.count, 0), yards = job.groups.reduce((s, g) => s + g.count * M.size(g) * job.len, 0);
+    return bar(`${job.order} ${M.CHANNEL[job.ch] || job.ch} · ${job.len}Y`, `${job.cp} · PO ${job.po}`, true) + `<main>${conflictBanner(job)}` +
+      `<div class="card"><div class="row"><span class="lbl">시작 카톤번호</span><button class="field big" data-a="start">${job.start || ''}</button></div>` +
+      (andover ? `<div class="row"><span class="lbl">COLLECTION</span><button class="chip" data-a="coll">${esc(job.collection || '입력하세요')}</button><span class="lbl">STYLE</span><button class="chip" data-a="style">${esc(job.style)}</button></div>` : '') +
+      `</div>${groups}<div class="row"><button class="chip" data-a="addGroup">＋ 묶음</button>${job.groups.length > 1 ? '<button class="chip" data-a="delGroup">묶음 삭제</button>' : ''}<button class="chip" data-a="reset">처음 구성으로</button></div>` +
+      `<div class="row between"><b>${total}카톤 · ${comma(yards)} YDS</b></div>${checkBox(chk)}` +
+      `<button class="btn k wide" data-a="sendCase" ${chk.errors.length ? 'disabled' : ''}>본사에 PDF 3개 보내기 (패킹리스트·카톤마크·CP 카톤넘버)</button>` +
+      `<button class="btn wide" data-a="labelCase" ${chk.errors.length ? 'disabled' : ''}>라벨 프린터 출력</button>` +
+      `<button class="btn g wide" data-a="previewCase" ${chk.errors.length ? 'disabled' : ''}>라벨 미리보기</button></main>`;
+  }
+  const checkBox = c => c.errors.map(e => `<div class="warn err">${esc(e)}</div>`).join('') + c.warnings.map(e => `<div class="warn">${esc(e)}</div>`).join('');
+  const conflictBanner = job => job.conflict ? `<div class="warn err">다른 기기에서 먼저 저장했습니다 (${esc(job.conflict.at)}). <button class="chip" data-a="takeServer">그 내용 불러오기</button> <button class="chip" data-a="keepMine">내 것으로 덮기</button></div>` : '';
+
+  function caseReady(job) {
+    const c = M.checkCase(job, []);
+    if (c.errors.length) { toast(c.errors[0]); return false; }
+    if (job.brand === 'ANDOVER' && !job.collection) { toast('COLLECTION 을 넣으세요'); return false; }
+    if (!data.barcodes[job.cp]) { toast(job.cp + ' 바코드가 없습니다. 본사에 올려 달라고 하세요'); return false; }
+    return true;
+  }
+  function casePacking(job) {
+    const R = M.ranges(job);
+    const blocks = job.groups.map((g, i) => {
+      const n = M.size(g), a = g.items[0], z = g.items[g.items.length - 1];
+      return {dsnFrom: a ? a.dsn : g.dsnFrom, dsnTo: a ? z.dsn : g.dsnTo, colorFrom: a ? a.color : g.colorFrom, colorTo: a ? z.color : g.colorTo,
+        boxFrom: R[i].start, boxTo: R[i].end, len: job.len, skus: n, total: job.len * n, sum: job.len * n * g.count, label: M.letter(i)};
+    });
+    const yards = blocks.reduce((s, b) => s + b.sum, 0);
+    return P.caseSheets({maker: job.ch === 'MAIN' ? '케이스팩' : '케이스팩 ' + (M.CHANNEL[job.ch] || job.ch), vendor: M.BRAND[job.brand] === '앤도버' ? 'ANDOVER' : 'RILEY',
+      order: job.order, qty: `${comma(yards)}Y ⇒ (${job.len}Y)`, date: today()}, blocks);
+  }
+  const today = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  const caseMarkPages = (job, cartons) => (job.brand === 'ANDOVER' ? L.andoverCasePages : L.rileyCasePages)(cartons, data.barcodes);
+  function caseFiles(job) {
+    const tag = `${job.order} ${job.ch === 'MAIN' ? '' : (M.CHANNEL[job.ch] || job.ch) + ' '}${job.len}Y ${job.cp}`;
+    const cartons = M.caseCartons(data, job), cpn = M.caseCpn(job);
+    return [pdfFile(`패킹리스트 (${tag}).pdf`, Pdf.build(casePacking(job).map(P.toPage), {})),
+      pdfFile(`카톤마크 (${tag}).pdf`, Pdf.build(caseMarkPages(job, cartons), data.barcodes)),
+      pdfFile(`CP카톤넘버 (${tag}).pdf`, Pdf.build((job.brand === 'ANDOVER' ? L.andoverCpnPages : L.rileyCpnPages)(cpn, data.barcodes), data.barcodes))];
+  }
+  function labelCase(job) {
+    const R = M.ranges(job);
+    modal(`<h3>라벨 프린터 출력</h3>${job.groups.map((g, i) => `<label class="pick"><input type="checkbox" data-pick="${i}" checked> 묶음 ${M.letter(i)} · ${R[i].start} ~ ${R[i].end}</label>`).join('')}` +
+      `<p class="lbl">일부만 다시 뽑을 때: 번호 범위</p><div class="row"><input id="from" inputmode="numeric" placeholder="처음"><input id="to" inputmode="numeric" placeholder="끝"></div>` +
+      `<button class="btn wide" data-m="ok">라벨 만들기</button><button class="btn off wide" data-m="x">닫기</button>`, m => {
+      if (m !== 'ok') return close();
+      const picked = new Set([...document.querySelectorAll('[data-pick]:checked')].map(e => +e.dataset.pick));
+      const from = +$('#from').value || 0, to = +$('#to').value || from || 1e9;
+      const cartons = M.caseCartons(data, job).filter(c => from ? c.ct >= from && c.ct <= to : picked.has(c.gi));
+      if (!cartons.length) return toast('뽑을 카톤이 없습니다');
+      const brandName = job.brand === 'ANDOVER' ? 'andoverCase' : 'rileyCase';
+      const pages = L.toLabels(caseMarkPages(job, cartons), brandName);
+      cartons.forEach(c => job.printed[c.ct] = 1);
+      save(job);
+      const lab = L.LABEL[job.brand];
+      offer(`라벨 ${pages.length}장 (${lab.w}×${lab.h}mm)`, [pdfFile(`라벨 ${job.order} ${job.len}Y ${cartons[0].ct}-${cartons[cartons.length - 1].ct}.pdf`, Pdf.build(pages, data.barcodes))],
+        `카톤 ${cartons.length}개 · 카톤당 ${lab.copies}장. Zebra Print 에서 매수는 1.`);
+    });
+  }
+
+  // ---------------------------------------------------------------- 미리보기 (화면용. 인쇄물은 PDF)
+  function draw(canvas, pg, scale) {
+    canvas.width = Math.round(pg.w * scale); canvas.height = Math.round(pg.h * scale);
+    const g = canvas.getContext('2d'), fonts = L.getFonts();
+    g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = '#000'; g.strokeStyle = '#000';
+    const paths = {};
+    for (const op of pg.ops) {
+      if (op[0] === 'r') g.fillRect(op[1] * scale, op[2] * scale, op[3] * scale, Math.max(1, op[4] * scale));
+      else if (op[0] === 'i') {
+        const img = new Image(), [, x, y, w, h, key] = op;
+        img.onload = () => g.drawImage(img, x * scale, y * scale, w * scale, h * scale);
+        img.src = 'data:image/png;base64,' + data.barcodes[key].png;
+      } else if (op[0] === 't') {
+        const [, x, y, size, font, text, stroke] = op, px = size * L.PT * scale;
+        if (font === 'H' || font === 'HB') {
+          g.font = `${font === 'HB' ? 'bold ' : ''}${px}px Arial, Helvetica, sans-serif`;
+          g.fillText(text, x * scale, y * scale, L.width(font, size, text) * scale);
+        } else {
+          const f = fonts[font], s = px / f.upm;
+          let at = x * scale;
+          for (const ch of text) {
+            const gl = f.g[ch] || f.g['?'], id = font + ch;
+            paths[id] = paths[id] || new Path2D(gl[1]);
+            g.save(); g.translate(at, y * scale); g.scale(s, -s); g.fill(paths[id]);
+            if (stroke) { g.lineWidth = stroke * L.PT * scale / s; g.stroke(paths[id]); }
+            g.restore();
+            at += gl[0] * s;
+          }
+        }
+      }
+    }
+  }
+  function preview(pg) {
+    modal('<h3>라벨 미리보기</h3><canvas id="pv"></canvas><button class="btn off wide" data-m="x">닫기</button>', close);
+    draw($('#pv'), pg, 5);
+  }
+
+  // ---------------------------------------------------------------- 드롭십
+  function viewDrop() {
+    const job = jobs[view.id], chk = M.checkDrop(job), rem = M.remaining(job);
+    if (!job.boxes.some(b => b.id === sel)) sel = (job.boxes.find(b => !b.closed) || job.boxes[0] || {}).id || null;
+    const box = job.boxes.find(b => b.id === sel);
+    const tiles = job.boxes.map(b => {
+      const x = M.boxInfo(job, b);
+      return `<button class="tile ${b.id === sel ? 'on' : ''} ${b.closed ? 'closed' : ''}" data-a="box" data-id="${b.id}"><strong>${b.no || '박스 ' + b.name}</strong><span>${b.closed ? '마감' : '담는 중'}${b.printed ? ' · 출력' : ''}</span><small>${x.pcs}롤 · ${comma(x.total)}${x.unit === 'MTS' ? 'M' : 'Y'}</small></button>`;
+    }).join('') + '<button class="tile" data-a="addBox"><strong>＋</strong><span>새 박스</span></button>';
+    let contents = '<p class="lbl">박스를 만들고 컬러를 누르면 담깁니다. 번호는 공장 계획대로 정합니다.</p>';
+    if (box) {
+      const x = M.boxInfo(job, box);
+      contents = `<div class="card on"><div class="row between"><b>${box.no || '박스 ' + box.name} · ${x.pcs} PCS · ${comma(x.total)} ${x.unit}</b><button class="chip" data-a="number">번호 바꾸기</button></div>` +
+        x.lines.map(l => `<div class="row between line"><span>${esc(l.dsn)} ${esc(l.color)} · ${l.len}${l.unit === 'MTS' ? 'M' : 'Y'} × ${l.n}</span><span class="row"><button class="chip" data-a="minus" data-k="${esc(l.key)}">−1</button><button class="chip" data-a="move" data-k="${esc(l.key)}">옮기기</button></span></div>`).join('') +
+        `<div class="row"><button class="btn g grow" data-a="closeBox">${box.closed ? '다시 열기' : '박스 마감'}</button><button class="btn off" data-a="delBox">박스 삭제</button></div></div>`;
+    }
+    const byDesign = new Map();
+    for (const s of job.skus) { const k = s.dsn + (job.skus.some(o => o.len !== job.skus[0].len) ? ' · ' + s.len : ''); if (!byDesign.has(k)) byDesign.set(k, []); byDesign.get(k).push(s); }
+    const grid = [...byDesign].map(([d, list]) => `<div class="card sku"><b>${esc(d)}</b><div class="row">${list.map(s => {
+      const left = rem.get(s.key);
+      return `<button class="chip big ${left <= 0 ? 'done' : ''}" data-a="put" data-k="${esc(s.key)}">${esc(s.color)} <em>${left <= 0 ? (left < 0 ? '+' + -left : '✔') : left}</em>${s.odd ? ' ⚠' : ''}</button>`;
+    }).join('')}</div></div>`).join('');
+    const numbered = [...job.boxes].filter(b => Object.keys(b.items).length).sort((a, b) => (a.no || 1e9) - (b.no || 1e9));
+    const table = numbered.length ? `<table><tr><th>박스</th><th>담은 것</th><th>수량</th></tr>${numbered.map(b => { const x = M.boxInfo(job, b); return `<tr><td><b>${b.no || b.name}</b></td><td>${x.lines.map(l => esc(l.dsn + ' ' + l.color) + '×' + l.n).join(', ')}</td><td>${x.pcs} / ${comma(x.total)}</td></tr>`; }).join('')}</table>` : '';
+    const changes = job.changes ? `<div class="warn">오더리스트가 바뀌었습니다<br>${job.changes.map(esc).join('<br>')} <button class="chip" data-a="seen">확인</button></div>` : '';
+    return bar(`${job.order} ${M.CHANNEL[job.ch] || job.ch} · 드롭십`, `PO ${job.po}${job.collection ? ' · ' + job.collection : ''}`, true) +
+      `<main>${conflictBanner(job)}${changes}<div class="tiles">${tiles}</div>${contents}<label class="pick"><input type="checkbox" id="all" ${takeAll ? 'checked' : ''}> 누르면 남은 롤 전부 담기</label>${grid}${table}${checkBox(chk)}` +
+      (job.brand === 'ANDOVER' ? `<div class="row"><span class="lbl">COLLECTION</span><button class="chip" data-a="coll">${esc(job.collection || '입력하세요')}</button><span class="lbl">STYLE</span><button class="chip" data-a="style">${esc(job.style)}</button></div>` : '') +
+      `<button class="btn k wide" data-a="sendDrop">본사에 PDF 보내기 (패킹리스트·카톤마크)</button><button class="btn wide" data-a="labelDrop">라벨 프린터 출력</button></main>`;
+  }
+  function dropPacking(job, boxes) {
+    const list = boxes.map(b => { const x = M.boxInfo(job, b); return {no: b.no, rows: x.lines, total: x.total}; });
+    const unit = boxes.length ? M.boxInfo(job, boxes[0]).unit : 'YDS', u = unit === 'MTS' ? 'M' : 'Y';
+    const plan = job.skus.reduce((s, k) => s + k.rolls * k.len, 0), got = list.reduce((s, b) => s + b.total, 0);
+    const lens = [...new Set(job.skus.map(s => s.len))].join(',');
+    return P.dropSheets({maker: M.CHANNEL[job.ch] || job.ch, vendor: job.brand === 'ANDOVER' ? 'ANDOVER' : 'RILEY', order: job.order,
+      qty: `${comma(plan)}${u} ⇒ (${lens}${u})`, date: today()}, list, `${comma(got)} / ${comma(plan)} ${unit}`);
+  }
+  const dropMarkPages = (job, boxes) => (job.brand === 'ANDOVER' ? L.andoverDropPages : L.rileyDropPages)(M.dropCartons(data, job, boxes));
+  function dropBoxes(job) {
+    const c = M.checkDrop(job);
+    if (c.errors.length) { toast(c.errors[0]); return null; }
+    const boxes = M.closedBoxes(job);
+    if (!boxes.length) { toast('마감하고 번호를 붙인 박스가 없습니다'); return null; }
+    if (job.brand === 'ANDOVER' && !job.collection) { toast('COLLECTION 을 넣으세요'); return null; }
+    return boxes;
+  }
+  function labelDrop(job) {
+    const boxes = dropBoxes(job);
+    if (!boxes) return;
+    modal(`<h3>라벨 프린터 출력 (마감한 박스)</h3>${boxes.map(b => `<label class="pick"><input type="checkbox" data-pick="${b.id}" ${b.printed ? '' : 'checked'}> ${b.no}${b.printed ? ' (출력함)' : ''}</label>`).join('')}` +
+      `<button class="btn wide" data-m="ok">라벨 만들기</button><button class="btn off wide" data-m="x">닫기</button>`, m => {
+      if (m !== 'ok') return close();
+      const ids = new Set([...document.querySelectorAll('[data-pick]:checked')].map(e => e.dataset.pick));
+      const pick = boxes.filter(b => ids.has(b.id));
+      if (!pick.length) return toast('박스를 고르세요');
+      const pages = L.toLabels(dropMarkPages(job, pick), job.brand === 'ANDOVER' ? 'andoverDrop' : 'rileyDrop');
+      pick.forEach(b => b.printed = true);
+      save(job);
+      render();
+      const lab = L.LABEL[job.brand];
+      offer(`라벨 ${pages.length}장 (${lab.w}×${lab.h}mm)`, [pdfFile(`라벨 ${job.order} ${pick[0].no}-${pick[pick.length - 1].no}.pdf`, Pdf.build(pages, data.barcodes))],
+        `박스 ${pick.length}개 · 박스당 ${lab.copies}장. 다시 뽑은 박스는 헌 라벨을 떼세요.`);
+    });
+  }
+
+  // ---------------------------------------------------------------- 동작
+  async function open(id) {
+    const it = items.find(x => x.id === id);
+    if (!it) return;
+    if (server[id] && (!jobs[id] || (server[id].rev > (jobs[id].rev || 0) && !jobs[id].dirty))) await pull(id);
+    if (!jobs[id]) jobs[id] = it.type === 'cp' ? M.newCaseJob(data, it) : M.newDropJob(data, it);
+    view = {name: it.type, id};
+    sel = null;
+    history.pushState({}, '');
+    window.scrollTo(0, 0);
+    render();
+  }
+  const home = () => { view = {name: 'home'}; render(); };
+
+  const actions = {
+    home: () => history.state ? history.back() : home(),
+    settings: () => { view = {name: 'settings'}; history.pushState({}, ''); render(); },
+    refresh: () => refresh(),
+    tab: d => { tab = d.v; LS.set('dr_tab', tab); render(); },
+    brand: d => { brand = d.v; LS.set('dr_brand', brand); render(); },
+    open: d => open(d.id),
+    saveCfg: () => { cfg = {url: $('#url').value.trim(), code: $('#code').value.trim().toUpperCase()}; LS.set('dr_settings', cfg); home(); refresh(); },
+    takeServer: async (d, job) => { if (await pull(job.id)) render(); },
+    keepMine: (d, job) => { job.conflict = null; push(job, true); render(); },
+    seen: (d, job) => { delete job.changes; save(job); render(); },
+    coll: (d, job) => ask('COLLECTION (BY 뒤 이름까지)', job.collection, v => { job.collection = v.toUpperCase(); save(job); render(); }),
+    style: (d, job) => choose('STYLE', ['A', 'CS', 'AD', 'MU'].map(s => [s, () => { job.style = s; save(job); render(); }])),
+    // 케이스팩
+    start: (d, job) => keypad('시작 카톤번호', job.start, v => { job.start = v; job.printed = {}; save(job); render(); }),
+    count: (d, job) => keypad(`묶음 ${M.letter(+d.g)} 카톤 수`, job.groups[d.g].count, v => { job.groups[d.g].count = v; save(job); render(); }),
+    first: (d, job) => keypad(`묶음 ${M.letter(+d.g)} 시작 번호`, M.ranges(job)[d.g].start, v => {
+      if (!+d.g) job.start = v; else job.groups[d.g].fixed = v;
+      job.printed = {}; save(job); render();
+    }, +d.g && job.groups[d.g].fixed ? [['자동 번호로', () => { job.groups[d.g].fixed = 0; save(job); render(); }]] : []),
+    skuCount: (d, job) => keypad('SKU 수', job.groups[d.g].n, v => { job.groups[d.g].n = v; save(job); render(); }),
+    sku: (d, job) => {
+      const g = job.groups[d.g], x = g.items[d.k];
+      choose(`${x.dsn}-${x.color}`, [['이 묶음에서 빼기', () => { g.items.splice(+d.k, 1); g.n = 0; save(job); render(); }]].concat(
+        job.groups.map((o, i) => i === +d.g ? null : [`묶음 ${M.letter(i)} 로 옮기기`, () => { o.items.push(...g.items.splice(+d.k, 1)); g.n = 0; save(job); render(); }]).filter(Boolean)));
+    },
+    addSku: (d, job) => ask('추가할 품번-컬러 (예: 10730-L)', '', v => {
+      const m = /^(.+)-([^-]+)$/.exec(v.toUpperCase());
+      if (!m) return toast('품번-컬러 모양으로 넣으세요');
+      job.groups[d.g].items.push({dsn: m[1], color: m[2], style: job.style}); save(job); render();
+    }),
+    addGroup: (d, job) => { job.groups.push({items: [], n: 0, count: job.sets, fixed: 0, dsnFrom: '', dsnTo: '', colorFrom: '', colorTo: ''}); save(job); render(); },
+    delGroup: (d, job) => choose('어느 묶음을 지울까요?', job.groups.map((g, i) => [`묶음 ${M.letter(i)} (${M.size(g)})`, () => { job.groups.splice(i, 1); save(job); render(); }])),
+    reset: (d, job) => choose('구성·카톤 수를 처음대로 돌릴까요?', [['처음대로', () => {
+      const fresh = M.newCaseJob(data, items.find(x => x.id === job.id));
+      jobs[job.id] = {...fresh, start: job.start, rev: job.rev}; save(jobs[job.id]); render();
+    }]]),
+    sendCase: (d, job) => { if (!caseReady(job)) return; offer('본사에 보낼 PDF', caseFiles(job), '패킹리스트 · 카톤마크 · CP 카톤넘버를 함께 보냅니다.'); },
+    labelCase: (d, job) => { if (caseReady(job)) labelCase(job); },
+    previewCase: (d, job) => { if (caseReady(job)) preview(L.toLabels(caseMarkPages(job, M.caseCartons(data, job).slice(0, 1)), job.brand === 'ANDOVER' ? 'andoverCase' : 'rileyCase')[0]); },
+    // 드롭십
+    box: d => { sel = d.id; render(); },
+    addBox: (d, job) => {
+      const first = !job.boxes.some(b => b.no);
+      const make = no => { if (no && job.boxes.some(b => b.no === no)) return toast(no + ' 번호가 이미 있습니다'); sel = M.addBox(job, no).id; save(job); render(); };
+      keypad(first ? '첫 박스 번호' : '새 박스 번호', first ? '' : M.nextNumber(job), make, [['번호는 나중에', () => make(null)]]);
+    },
+    put: (d, job) => {
+      let box = job.boxes.find(b => b.id === sel);
+      if (!box) return toast('박스를 먼저 만드세요 (＋ 새 박스)');
+      if (box.closed) return toast('마감한 박스입니다. [다시 열기] 후 담으세요');
+      const left = M.remaining(job).get(d.k);
+      if (left <= 0) return choose('오더 수량을 다 담았습니다. 더 담을까요?', [['1롤 더 담기', () => { M.put(box, d.k, 1); save(job); render(); }]]);
+      M.put(box, d.k, takeAll ? left : 1); save(job); render();
+    },
+    minus: (d, job) => { const b = job.boxes.find(x => x.id === sel); M.put(b, d.k, -1); save(job); render(); },
+    move: (d, job) => {
+      const from = job.boxes.find(x => x.id === sel);
+      const targets = job.boxes.filter(b => b !== from);
+      if (!targets.length) return toast('옮길 다른 박스가 없습니다');
+      choose('어느 박스로 옮길까요?', targets.map(b => [String(b.no || '박스 ' + b.name), () => { const n = from.items[d.k]; M.put(b, d.k, n); M.put(from, d.k, -n); save(job); render(); }]));
+    },
+    closeBox: (d, job) => {
+      const b = job.boxes.find(x => x.id === sel);
+      if (b.closed) { b.closed = false; b.printed = false; save(job); return render(); }
+      if (!Object.keys(b.items).length) return toast('빈 박스입니다');
+      const done = () => { b.closed = true; save(job); sel = null; render(); };
+      if (b.no) return done();
+      keypad(`박스 ${b.name} 번호`, job.boxes.some(x => x.no) ? M.nextNumber(job) : '', v => {
+        if (!v) return;
+        if (!M.setNumber(job, b, v)) return toast(v + ' 번호가 이미 있습니다. [번호 바꾸기]를 쓰세요');
+        done();
+      });
+    },
+    number: (d, job) => {
+      const b = job.boxes.find(x => x.id === sel);
+      keypad('박스 번호', b.no || '', v => {
+        if (!v) return;
+        if (M.setNumber(job, b, v)) { save(job); return render(); }
+        choose(v + ' 번호가 이미 있습니다', [['서로 맞바꾸기', () => { M.setNumber(job, b, v, 'swap'); save(job); render(); }],
+          ['한 박스로 합치기', () => { sel = M.setNumber(job, b, v, 'merge').id; save(job); render(); }]]);
+      });
+    },
+    delBox: (d, job) => {
+      const i = job.boxes.findIndex(x => x.id === sel);
+      const go = () => { job.boxes.splice(i, 1); sel = null; save(job); render(); };
+      if (!Object.keys(job.boxes[i].items).length) return go();
+      choose('담은 것이 있는 박스입니다. 지울까요?', [['지우기', go]]);
+    },
+    sendDrop: (d, job) => {
+      const boxes = dropBoxes(job);
+      if (!boxes) return;
+      const tag = `${job.order} ${M.CHANNEL[job.ch] || job.ch} ${boxes[0].no}-${boxes[boxes.length - 1].no}`;
+      offer('본사에 보낼 PDF', [pdfFile(`패킹리스트 (${tag}).pdf`, Pdf.build(dropPacking(job, boxes).map(P.toPage), {})),
+        pdfFile(`카톤마크 (${tag}).pdf`, Pdf.build(dropMarkPages(job, boxes), {}))], `마감한 박스 ${boxes.length}개`);
+    },
+    labelDrop: (d, job) => labelDrop(job)
+  };
+
+  document.addEventListener('click', e => {
+    const m = e.target.closest('#modal [data-m]');
+    if (m) { if (modalDo) modalDo(m.dataset.m); return; }
+    const el = e.target.closest('[data-a]');
+    if (el && actions[el.dataset.a]) actions[el.dataset.a](el.dataset, jobs[view.id]);
+  });
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.id === 'q') { query = t.value; $('#list').innerHTML = cards(); }
+    else if (t.dataset.f) { const job = jobs[view.id]; job.groups[t.dataset.g][t.dataset.f] = t.value.trim().toUpperCase(); save(job); }
+  });
+  document.addEventListener('change', async e => {
+    const t = e.target;
+    if (t.id === 'all') takeAll = t.checked;
+    if (t.id !== 'file' || !t.files.length) return;
+    try {
+      const d = JSON.parse(await t.files[0].text());
+      useData(d);
+      await db('readwrite', d);
+      toast('자료를 불러왔습니다 (' + d.made + ')');
+      home();
+    } catch (err) { toast('불러오지 못했습니다: ' + err.message); }
+  });
+  window.addEventListener('popstate', () => { if ($('#modal').className) { close(); history.pushState({}, ''); return; } home(); });
+  window.addEventListener('online', () => Object.values(jobs).filter(j => j.dirty).forEach(j => push(j)));
+
+  (async function start() {
+    try { const d = await db('readonly'); if (d) useData(d); } catch (e) { console.warn(e); }
+    render();
+    const demo = new URLSearchParams(location.search).get('data');          // 개발 확인용: 같은 서버의 자료 파일
+    if (demo && !/^[a-z]+:|^\/\//i.test(demo)) {
+      try { const d = await (await fetch(demo, {cache: 'no-store'})).json(); useData(d); await db('readwrite', d); render(); } catch (e) { toast('자료 파일을 못 읽었습니다'); }
+    }
+    refresh(true);
+    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !demo) navigator.serviceWorker.register('sw.js').catch(() => {});
+  })();
+})();
+</script>
+</body>
+</html>
