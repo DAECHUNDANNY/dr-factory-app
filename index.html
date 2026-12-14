@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-7eeb15d4">
+<meta name="build" content="dr-89c86eaa">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -1869,8 +1869,10 @@ details{margin:6px 0}
   const today = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const caseMarkPages = (job, cartons) => (job.brand === 'ANDOVER' ? L.andoverCasePages : L.rileyCasePages)(cartons, data.barcodes);
   // 본사에 보내는 서류 3가지. 쪽을 종류별로 두어 여러 작업을 한 파일로 합칠 수 있다
-  const DOCS = [['pack', '패킹리스트'], ['mark', '카톤마크'], ['cpn', 'CP카톤넘버']];
-  const docFiles = (tag, parts) => DOCS.filter(([k]) => parts[k] && parts[k].length).map(([k, name]) => pdfFile(`${name} (${tag}).pdf`,
+  // 본사에서 바로 출력하도록 CP 카톤넘버는 필장별 파일로 나누고, 파일 이름에 거래처·오더를 넣는다
+  const docName = k => k === 'pack' ? '패킹리스트' : k === 'mark' ? '카톤마크' : `CP카톤넘버 ${k.slice(3)}Y`;
+  const docKeys = parts => ['pack', 'mark', ...Object.keys(parts).filter(k => k.startsWith('cpn')).sort((a, b) => a.slice(3) - b.slice(3))];
+  const docFiles = (tag, parts) => docKeys(parts).filter(k => parts[k] && parts[k].length).map(k => pdfFile(`${docName(k)} (${tag}).pdf`,
     Pdf.build(k === 'pack' ? P.number(parts[k]).map(P.toPage) : parts[k], data.barcodes)));
   const caseParts = job => ({pack: casePacking(job), mark: caseMarkPages(job, M.caseCartons(data, job)),
     cpn: (job.brand === 'ANDOVER' ? L.andoverCpnPages : L.rileyCpnPages)(M.caseCpn(job), data.barcodes)});
@@ -2117,7 +2119,7 @@ details{margin:6px 0}
       return `<label class="pick"><input type="checkbox" data-ch="${esc(ch)}" ${ready.length ? 'checked' : 'disabled'}><span><b>${esc(M.CHANNEL[ch] || ch)} · ${ready.length}/${mine.length}건</b>${sent ? ` <span class="sent">보냄 ${sent}건</span>` : ''}${rest}</span></label>`;
     }).join('');
     const can = rows.some(r => !r.why);
-    modal(`<h3>본사에 패킹리스트 보내기</h3><p class="lbl">패킹리스트·카톤마크·CP 카톤넘버를 종류별 한 파일로 합쳐 보냅니다.</p>${list}` +
+    modal(`<h3>본사에 패킹리스트 보내기</h3><p class="lbl">패킹리스트·카톤마크는 한 파일씩, CP 카톤넘버는 10Y·15Y 파일로 나눠 보냅니다.</p>${list}` +
       '<label class="pick done"><input type="checkbox" id="markDone" checked> <span><b>보내면 패킹완료 처리</b></span></label>' +
       `<button class="btn wide" data-m="ok" ${can ? '' : 'disabled'}>${can ? '보낼 서류 만들기' : '보낼 수 있는 작업이 없습니다'}</button>` +
       `<button class="btn g wide" data-m="view" ${can ? '' : 'disabled'}>보낼 패킹리스트 보기</button><button class="btn off wide" data-m="x">닫기</button>`, m => {
@@ -2127,14 +2129,15 @@ details{margin:6px 0}
       if (!pick.length) return toast('보낼 구좌를 고르세요');
       if (m === 'view') return packingView([].concat(...pick.map(({job}) => job.type === 'cp' ? casePacking(job) : dropPacking(job, M.closedBoxes(job)))), sendHQ);
       const markDone = $('#markDone').checked;
-      const all = {pack: [], mark: [], cpn: []};
+      const all = {pack: [], mark: []};
       for (const {job} of pick) {
         const parts = job.type === 'cp' ? caseParts(job) : dropParts(job, M.closedBoxes(job));
-        for (const [k] of DOCS) all[k].push(...(parts[k] || []));
+        all.pack.push(...parts.pack); all.mark.push(...parts.mark);
+        if (job.type === 'cp') (all['cpn' + job.len] = all['cpn' + job.len] || []).push(...parts.cpn);
       }
       all.pack.unshift(...P.summarySheets({order: g.orders.join(', '), date: today()}, pick.map(({job}) => summaryRow(job))));
       const names = [...chosen].map(ch => M.CHANNEL[ch] || ch);
-      const tag = `${g.orders.join(', ')} ${chosen.size === channels.length ? '전체' : names.join(', ')}`;
+      const tag = `${M.BRAND[g.brand]} ${g.orders.join(', ')} ${chosen.size === channels.length ? '전체' : names.join(', ')}`;
       const skipped = rows.length - pick.length;
       offer('본사에 보낼 서류', docFiles(tag, all), `작업 ${pick.length}건${skipped ? ` · 빠진 작업 ${skipped}건` : ''}. [보내기] 를 누르고 카톡을 고르세요.`, null, () => {
         const at = new Date().toISOString();
