@@ -687,6 +687,8 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   }
 
   const collection = (data, it) => it.brand === 'ANDOVER' ? (data.collections[it.order] || String(it.group || '').toUpperCase()) : '';
+  // Makower 디자인 컬렉션(… BY MAKOWER DESIGN)은 채널과 상관없이 STYLE MU
+  const styleOf = (coll, other) => /\bBY\s+(THE\s+)?MAKOWER\b/i.test(coll || '') ? 'MU' : other;
   const shortName = c => { const i = c.toUpperCase().indexOf(' BY '); return (i >= 0 ? c.slice(0, i) : c).trim(); };
   const titles = (data, brand, ch) => (data.titles[brand] || {})[ch] ||
     (brand === 'ANDOVER' ? ['ANDOVER FABRICS INC'] : [CHANNEL[ch] || ch, 'Riley Blake Designs']);
@@ -762,7 +764,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     const first = /CP\d+-(\d{5})/.exec(it.cp);
     const blank = () => ({items: [], n: 0, count: it.sets, fixed: 0,
       dsnFrom: it.brand === 'RILEY' && first ? 'C' + first[1] : '', dsnTo: '', colorFrom: '', colorTo: ''});
-    const style = (doc && doc.lists[0].items[0].style) || (it.ch === 'MAKOWER' ? 'MU' : 'A');
+    const coll = collection(data, it), style = styleOf(coll, (doc && doc.lists[0].items[0].style) || (it.ch === 'MAKOWER' ? 'MU' : 'A'));
     let groups;
     if (doc) groups = doc.lists.map(l => ({...blank(), items: l.items.map(x => ({dsn: x.dsn, color: x.color, style: x.style}))}));
     else if (list.length) {
@@ -772,7 +774,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
       groups = sizes.map(n => ({...blank(), items: list.slice(at, at += n).map(x => ({...x, style}))}));
     } else groups = splitSkus(it.cp).map(n => ({...blank(), n}));
     const job = {id: it.id, type: 'cp', brand: it.brand, ch: it.ch, order: it.order, len: it.len, cp: it.cp, sets: it.sets,
-      po: it.po, collection: collection(data, it), style, source: doc ? 'buyer' : list.length ? 'orderlist' : 'manual',
+      po: it.po, collection: coll, style, source: doc ? 'buyer' : list.length ? 'orderlist' : 'manual',
       groups, start: 0, printed: {}, rev: 0};
     job.orig = signature(job);
     return job;
@@ -857,8 +859,9 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
 
   // ---------------------------------------------------------------- 드롭십
   function newDropJob(data, it) {
-    return {id: it.id, type: 'dr', brand: it.brand, ch: it.ch, order: it.order, po: it.po, collection: collection(data, it),
-      style: it.ch === 'MAKOWER' ? 'MU' : 'A', skus: it.skus.map(s => ({...s})), boxes: [], seq: 0, rev: 0};
+    const coll = collection(data, it);
+    return {id: it.id, type: 'dr', brand: it.brand, ch: it.ch, order: it.order, po: it.po, collection: coll,
+      style: styleOf(coll, it.ch === 'MAKOWER' ? 'MU' : 'A'), skus: it.skus.map(s => ({...s})), boxes: [], seq: 0, rev: 0};
   }
   // 새 오더리스트의 수량을 반영하되 담은 것은 그대로 둔다. 바뀐 품목 목록을 돌려준다
   function refreshDrop(job, it) {
@@ -963,7 +966,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     return out;
   }
 
-  return {CHANNEL, BRAND, items, orderGroups, shipInfo, kindOf, KINDS, collection, shortName, titles, dropLine, splitSkus, newCaseJob, skuList, options, reslice, ends, size, changed, ranges, caseCartons,
+  return {CHANNEL, BRAND, items, styleOf, orderGroups, shipInfo, kindOf, KINDS, collection, shortName, titles, dropLine, splitSkus, newCaseJob, skuList, options, reslice, ends, size, changed, ranges, caseCartons,
     caseCpn, checkCase, newDropJob, refreshDrop, packedMap, remaining, addBox, put, boxInfo, setNumber, nextNumber, checkDrop,
     closedBoxes, dropCartons, packRows, letter, design};
 });
@@ -1127,6 +1130,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
         if (fresh.groups.length === job.groups.length) fresh.groups.forEach((g, i) => { g.count = job.groups[i].count; g.fixed = job.groups[i].fixed; });
         jobs[it.id] = {...fresh, start: job.start, printed: job.printed, rev: job.rev}; saveLocal();
       }
+      if (job && job.style !== M.styleOf(job.collection, job.style)) { job.style = 'MU'; saveLocal(); }
       if (job && job.type === 'dr') {
         const notes = M.refreshDrop(job, it);
         if (notes.length) { job.changes = notes; if (job.state === 'done') job.state = 'work'; saveLocal(); }
@@ -1687,7 +1691,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     takeServer: async (d, job) => { if (await pull(job.id)) render(); },
     keepMine: (d, job) => { job.conflict = null; push(job, true); render(); },
     seen: (d, job) => { delete job.changes; save(job, true); render(); },
-    coll: (d, job) => ask('COLLECTION (BY 뒤 이름까지)', job.collection, v => { job.collection = v.toUpperCase(); save(job); render(); }),
+    coll: (d, job) => ask('COLLECTION (BY 뒤 이름까지)', job.collection, v => { job.collection = v.toUpperCase(); job.style = M.styleOf(job.collection, job.style); save(job); render(); }),
     style: (d, job) => choose('STYLE', ['A', 'CS', 'AD', 'MU'].map(s => [s, () => { job.style = s; save(job); render(); }])),
     // 케이스팩
     count: (d, job) => keypad(`묶음 ${M.letter(+d.g)} 카톤 수`, job.groups[d.g].count, v => { job.groups[d.g].count = v; save(job); render(); }),
