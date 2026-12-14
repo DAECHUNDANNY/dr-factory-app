@@ -23,6 +23,12 @@ main{max-width:860px;margin:0 auto;padding:12px}
 .card{display:block;width:100%;text-align:left;background:#fff;border:2px solid #d7dbe3;border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .card.on{border-color:#e8590c}
 .lbl{font-size:13px;color:#667}
+.itemtabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
+.itemtabs .seg{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 12px;font-size:14px}
+.itemtabs small.tag{color:#14213d}.itemtabs small.tag.o{color:#a33d00}.itemtabs small.tag.ok{color:#1d6b33}
+.foot{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;gap:10px;justify-content:center;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #d7dbe3}
+.foot .btn{flex:1;max-width:420px}
+label.pick span{display:flex;flex-direction:column}
 .tag{font-size:12px;border-radius:10px;padding:2px 10px;background:#e5e7ee;white-space:nowrap}
 .tag.o{background:#ffe3cc;color:#a33d00}.tag.ok{background:#d6f0dc;color:#1d6b33}
 .chip{border:1px solid #c3c8d4;border-radius:8px;padding:7px 12px;background:#f7f8fa;min-height:40px}
@@ -50,6 +56,14 @@ label.pick{display:flex;gap:10px;align-items:center;margin:6px 0}label.pick inpu
 .tile strong{display:block;font-size:22px}.tile span{display:block;font-size:13px}.tile small{display:block;color:#667;font-size:12px}
 .tile.closed{background:#eef7f0}.tile.on{border-color:#e8590c;background:#fff7f0}
 .line{border-top:1px solid #eee;padding-top:4px}
+.starts{display:flex;flex-wrap:wrap;gap:14px}.start{display:flex;flex-direction:column;align-items:center;gap:2px}
+.summary{display:block;width:100%;text-align:left;border:1px solid #c3c8d4;border-radius:10px;background:#f7f8fa;padding:8px 12px;margin:6px 0}
+.summary span{display:flex;gap:10px;align-items:baseline}.summary em{font-style:normal;color:#667;font-size:13px;width:20px}.summary b{font-size:18px}
+.summary small{display:block;color:#e8590c;font-size:12px;margin-top:2px}
+.skulist{max-height:46vh;overflow:auto;border:1px solid #d7dbe3;border-radius:10px}
+.skulist button{display:flex;gap:12px;width:100%;text-align:left;padding:10px 12px;border-bottom:1px solid #eee}.skulist span{width:26px;color:#667}
+select{display:block;width:100%;padding:8px;border:1px solid #c3c8d4;border-radius:8px;background:#fff;font:inherit}
+.row>input{flex:1}
 .sku>b{display:block;margin-bottom:4px}
 table{width:100%;border-collapse:collapse;background:#fff;font-size:14px;margin:8px 0}
 td,th{border:1px solid #c3c8d4;padding:4px 6px;text-align:left}
@@ -66,7 +80,7 @@ details{margin:6px 0}
 .keys button{border:1px solid #c3c8d4;border-radius:10px;padding:14px;font-size:24px;font-weight:700;background:#f7f8fa}
 .files{margin:0 0 6px 18px;word-break:break-all}
 canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px solid #999}
-#toast{position:fixed;left:12px;right:12px;bottom:16px;background:#14213d;color:#fff;border-radius:10px;padding:12px 14px;display:none;z-index:30;text-align:center}
+#toast{position:fixed;left:12px;right:12px;bottom:76px;background:#14213d;color:#fff;border-radius:10px;padding:12px 14px;display:none;z-index:30;text-align:center}
 #toast.on{display:block}
 </style>
 </head>
@@ -685,23 +699,85 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     return Array.from({length: k}, (_, i) => base + (i < extra ? 1 : 0));
   }
 
+  // 드롭십 오더(DCUD-n)는 본 오더(DCU-n-1)와 한 묶음이다
+  const baseOrder = o => o.trim().replace(/^(DC[A-Z])D-(\d+)$/, (m, p, n) => p + '-' + (n - 1));
+  function orderGroups(list) {
+    const at = new Map();                                  // 본 오더번호 -> 묶음
+    let groups = [];
+    for (const it of list) {
+      const bases = uniq(it.order.split(',').map(baseOrder)).map(b => it.brand + '|' + b);
+      const found = uniq(bases.map(b => at.get(b)).filter(Boolean));
+      const g = found[0] || {key: bases[0], brand: it.brand, items: []};
+      if (!found.length) groups.push(g);
+      for (const other of found.slice(1)) {
+        g.items.push(...other.items);
+        other.items = [];
+        at.forEach((v, k) => { if (v === other) at.set(k, g); });
+      }
+      bases.forEach(b => at.set(b, g));
+      g.items.push(it);
+    }
+    groups = groups.filter(g => g.items.length);
+    const rank = it => (it.ch === 'MAIN' ? '0' : '1' + it.ch) + (it.type === 'cp' ? '0' + String(it.len).padStart(3, '0') : '1') + (it.cp || '') + it.order;
+    for (const g of groups) {
+      g.items.sort((a, b) => rank(a).localeCompare(rank(b)));
+      g.orders = uniq([].concat(...g.items.map(it => it.order.split(',').map(s => s.trim())))).sort();
+    }
+    return groups;
+  }
+
+  // 라일리: 본사가 담아 준 오더리스트 순서의 [디자인, 컬러]
+  const skuList = (data, job) => ((data.skus || {})[job.order + '|' + job.cp] || []).map(x => ({dsn: x[0], color: x[1]}));
+  // 고를 수 있는 디자인-컬러 (상세 창의 드롭다운)
+  function options(data, job) {
+    let list = job.brand === 'RILEY' ? skuList(data, job) : [];
+    const doc = job.brand === 'ANDOVER' ? data.casepack[job.order + '|' + job.len] : null;
+    if (doc) list = [].concat(...doc.lists.map(l => l.items.map(x => ({dsn: x.dsn, color: x.color}))));
+    return uniq(list.concat(...job.groups.map(g => g.items)).map(x => x.dsn + '-' + x.color));
+  }
+  const signature = job => JSON.stringify(job.groups.map(g => g.items.map(x => x.dsn + '~' + x.color).concat(g.items.length ? 0 : g.n)));
+
   function newCaseJob(data, it) {
     const doc = it.brand === 'ANDOVER' ? data.casepack[it.order + '|' + it.len] : null;
+    const list = it.brand === 'RILEY' ? skuList(data, it) : [];
     const first = /CP\d+-(\d{5})/.exec(it.cp);
     const blank = () => ({items: [], n: 0, count: it.sets, fixed: 0,
       dsnFrom: it.brand === 'RILEY' && first ? 'C' + first[1] : '', dsnTo: '', colorFrom: '', colorTo: ''});
-    const groups = doc
-      ? doc.lists.map(l => ({...blank(), items: l.items.map(x => ({dsn: x.dsn, color: x.color, style: x.style}))}))
-      : splitSkus(it.cp).map(n => ({...blank(), n}));
     const style = (doc && doc.lists[0].items[0].style) || (it.ch === 'MAKOWER' ? 'MU' : 'A');
+    let groups;
+    if (doc) groups = doc.lists.map(l => ({...blank(), items: l.items.map(x => ({dsn: x.dsn, color: x.color, style: x.style}))}));
+    else if (list.length) {
+      let at = 0;                                        // 오더리스트 순서대로 잘라 담는다
+      const total = /-(\d+)\s*$/.exec(it.cp);
+      const sizes = splitSkus(total && +total[1] === list.length ? it.cp : 'x-' + list.length);
+      groups = sizes.map(n => ({...blank(), items: list.slice(at, at += n).map(x => ({...x, style}))}));
+    } else groups = splitSkus(it.cp).map(n => ({...blank(), n}));
     const job = {id: it.id, type: 'cp', brand: it.brand, ch: it.ch, order: it.order, len: it.len, cp: it.cp, sets: it.sets,
-      po: it.po, collection: collection(data, it), style, source: doc ? 'buyer' : 'manual', groups, start: 0, printed: {}, rev: 0};
-    job.orig = JSON.stringify(groups.map(g => g.items.map(x => x.dsn + '~' + x.color).concat(g.n)));
+      po: it.po, collection: collection(data, it), style, source: doc ? 'buyer' : list.length ? 'orderlist' : 'manual',
+      groups, start: 0, printed: {}, rev: 0};
+    job.orig = signature(job);
     return job;
   }
 
+  // 라일리: 묶음 하나의 SKU 수를 바꾸면 오더리스트 순서대로 다시 나눈다
+  function reslice(data, job, gi, n) {
+    const list = skuList(data, job);
+    const sizes = job.groups.map((g, i) => i === gi ? n : size(g));
+    let at = 0;
+    job.groups.forEach((g, i) => {
+      g.items = list.slice(at, at += sizes[i]).map(x => ({...x, style: job.style}));
+      g.n = g.items.length ? 0 : sizes[i];
+    });
+  }
+
   const size = g => g.items.length || g.n || 0;
-  const changed = job => job.source === 'buyer' && JSON.stringify(job.groups.map(g => g.items.map(x => x.dsn + '~' + x.color).concat(g.n))) !== job.orig;
+  const changed = job => job.source !== 'manual' && signature(job) !== job.orig;
+  // 묶음의 첫·끝 디자인-컬러
+  function ends(g) {
+    const a = g.items[0], z = g.items[g.items.length - 1];
+    return a ? {dsnFrom: a.dsn, colorFrom: a.color, dsnTo: z.dsn, colorTo: z.color}
+             : {dsnFrom: g.dsnFrom, colorFrom: g.colorFrom, dsnTo: g.dsnTo, colorTo: g.colorTo};
+  }
 
   // 묶음별 카톤 번호. 시작 번호를 넣기 전에는 번호가 없다
   function ranges(job) {
@@ -747,6 +823,8 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
       if (!g.count) errors.push(`묶음 ${letter(i)}: 카톤 수가 0 입니다`);
       if (g.count !== job.sets) warnings.push(`묶음 ${letter(i)}: 카톤 수 ${g.count} (오더리스트 ${job.sets})`);
     });
+    const total = /-(\d+)\s*$/.exec(job.cp), have = sum(job.groups.map(size));
+    if (total && have !== +total[1]) warnings.push(`SKU 합 ${have}개 (CP 이름은 ${total[1]}개) - 구성을 확인하세요`);
     const used = new Set();
     r.forEach(x => { if (x.start !== null) for (let n = x.start; n <= x.end; n++) { if (used.has(n)) errors.push(`카톤번호 ${n} 이 묶음끼리 겹칩니다`); used.add(n); } });
     for (const o of others || []) {
@@ -866,7 +944,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     return out;
   }
 
-  return {CHANNEL, BRAND, items, collection, shortName, titles, dropLine, splitSkus, newCaseJob, size, changed, ranges, caseCartons,
+  return {CHANNEL, BRAND, items, orderGroups, collection, shortName, titles, dropLine, splitSkus, newCaseJob, skuList, options, reslice, ends, size, changed, ranges, caseCartons,
     caseCpn, checkCase, newDropJob, refreshDrop, packedMap, remaining, addBox, put, boxInfo, setNumber, nextNumber, checkDrop,
     closedBoxes, dropCartons, packRows, letter, design};
 });
@@ -995,8 +1073,10 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
               set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('이 기기에 저장하지 못했습니다'); } }};
   // 주소는 비밀이 아니다. 자료는 받기 코드가 맞아야 내려온다
   const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzVT5Sf-anliUGyiLWh358w42A-gVcib8ytdQ3dvujIu-QKl5k5YraUDDoHLXbb5-NTCQ/exec';
+  const DONE = '패킹완료';
+  let groups = [];
   let data = null, items = [], jobs = LS.get('dr_jobs', {}), cfg = LS.get('dr_settings', {url: DEFAULT_URL, code: ''});
-  let view = {name: 'home'}, tab = LS.get('dr_tab', 'cp'), brand = LS.get('dr_brand', ''), query = '', server = {}, sel = null, takeAll = false;
+  let view = {name: 'home'}, stateTab = '', brand = LS.get('dr_brand', ''), query = '', server = {}, sel = null, takeAll = false;
 
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.className = 'on'; clearTimeout(t._h); t._h = setTimeout(() => t.className = '', 3200); }
 
@@ -1019,12 +1099,18 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     data = d;
     L.setFonts(d.fonts);
     items = M.items(d);
+    groups = M.orderGroups(items);
     for (const it of items) {                       // 작업 중인 드롭십은 새 수량을 반영
       const job = jobs[it.id];
-      if (job && job.type === 'cp' && (job.sets !== it.sets || job.po !== it.po)) { job.sets = it.sets; job.po = it.po; saveLocal(); }   // 카톤 수는 그대로, 경고로 알린다
+      if (job && job.type === 'cp' && (job.sets !== it.sets || job.po !== it.po)) { job.sets = it.sets; job.po = it.po; if (job.state === 'done') job.state = 'work'; saveLocal(); }   // 카톤 수는 그대로, 경고로 알린다
+      if (job && job.type === 'cp' && job.brand === 'RILEY' && job.source === 'manual' && job.groups.every(g => !g.items.length) && M.skuList(data, job).length) {
+        const fresh = M.newCaseJob(data, it);
+        if (fresh.groups.length === job.groups.length) fresh.groups.forEach((g, i) => { g.count = job.groups[i].count; g.fixed = job.groups[i].fixed; });
+        jobs[it.id] = {...fresh, start: job.start, printed: job.printed, rev: job.rev}; saveLocal();
+      }
       if (job && job.type === 'dr') {
         const notes = M.refreshDrop(job, it);
-        if (notes.length) { job.changes = notes; saveLocal(); }
+        if (notes.length) { job.changes = notes; if (job.state === 'done') job.state = 'work'; saveLocal(); }
       }
     }
   }
@@ -1047,26 +1133,34 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
 
   // ---------------------------------------------------------------- 저장
   const saveLocal = () => LS.set('dr_jobs', jobs);
-  const pushTimers = {};
-  function save(job) {
+  const pushTimers = {}, pushing = {};
+  const later = job => { clearTimeout(pushTimers[job.id]); pushTimers[job.id] = setTimeout(() => push(job), 4000); };
+  // keep: 완료 상태를 그대로 두는 저장 (라벨 출력·완료 처리). 그 밖의 수정은 다시 '작업 중'이 된다
+  function save(job, keep) {
+    if (!keep) {
+      if (job.state === 'done') toast('수정해서 작업 중으로 바뀌었습니다');
+      job.state = 'work';
+    }
     job.dirty = true;
     job.updated = new Date().toISOString();
     saveLocal();
-    clearTimeout(pushTimers[job.id]);
-    pushTimers[job.id] = setTimeout(() => push(job), 4000);
+    later(job);
   }
   async function push(job, force) {
     if (!cfg.url || !cfg.code || !navigator.onLine) return;
+    if (pushing[job.id]) return later(job);
+    pushing[job.id] = true;
     const stamp = job.updated;
     try {
       const {dirty, conflict, changes, ...body} = job;
       const r = await api({action: 'savejob', job: body, base: job.rev || 0, force: !!force, rows: M.packRows(job),
-        summary: `${M.BRAND[job.brand]} ${job.order} ${M.CHANNEL[job.ch] || job.ch} ${job.type === 'cp' ? '케이스팩 ' + job.len + 'Y' : '드롭십'}`});
+        summary: `${M.BRAND[job.brand]} ${job.order} ${M.CHANNEL[job.ch] || job.ch} ${job.type === 'cp' ? '케이스팩 ' + job.len + 'Y' : '드롭십'} · ${job.state === 'done' ? DONE : '작업 중'}`});
       if (r.ok) { job.rev = r.rev; job.conflict = null; if (job.updated === stamp) job.dirty = false; saveLocal(); }
       else if (r.conflict) { job.conflict = {rev: r.rev, at: r.at}; saveLocal(); render(); }
       else toast(r.error);
     } catch (_) { /* 연결되면 다음 저장 때 다시 올린다 */ }
-    const s = $('#sync'); if (s) s.textContent = syncText(job);
+    finally { delete pushing[job.id]; }
+    const s = $('#sync'); if (s && view.id === job.id) s.textContent = syncText(job);
   }
   const syncText = job => !cfg.url ? '이 기기에 저장됨' : job.dirty ? '저장됨 · 올리기 대기' : '저장·공유됨';
   async function pull(id) {
@@ -1134,37 +1228,76 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   const bar = (title, sub, back) => `<header>${back ? '<button data-a="home" aria-label="목록">←</button>' : ''}<div><b>${esc(title)}</b><small>${esc(sub || '')}</small></div>${back ? '<span id="sync"></span>' : '<button data-a="settings">설정</button>'}</header>`;
   function render() {
     const y = window.scrollY;
-    $('#app').innerHTML = view.name === 'settings' ? viewSettings() : view.name === 'cp' ? viewCase() : view.name === 'dr' ? viewDrop() : viewHome();
+    let html = view.name === 'settings' ? viewSettings() : view.name === 'cp' ? viewCase() : view.name === 'dr' ? viewDrop() : viewHome();
+    if (view.name === 'cp' || view.name === 'dr') html = html.replace('<main>', () => '<main>' + itemTabs()).replace('</main>', () => orderFoot() + '</main>');
+    $('#app').innerHTML = html;
     window.scrollTo(0, y);
     const job = jobs[view.id];
     if (job && $('#sync')) $('#sync').textContent = syncText(job);
   }
+  const WAIT = ['대기', ''], WORK = ['작업 중', 'o'], END = [DONE, 'ok'];
   function status(it) {
-    const job = jobs[it.id], s = server[it.id];
-    if (!job) return s ? ['다른 기기 작업', 'o'] : ['대기', ''];
-    if (job.type === 'cp') return Object.keys(job.printed).length ? ['라벨 출력', 'ok'] : ['작업 중', 'o'];
-    const boxes = job.boxes.filter(b => Object.keys(b.items).length);
-    if (!boxes.length) return ['대기', ''];
-    return [...M.remaining(job).values()].every(v => v <= 0) && boxes.every(b => b.printed) ? ['완료', 'ok'] : ['작업 중', 'o'];
+    const job = jobs[it.id], sv = server[it.id];
+    if (sv && (!job || !job.updated || (!job.dirty && sv.rev > (job.rev || 0)))) return String(sv.summary).endsWith(DONE) ? END : WORK;
+    if (!job || !job.updated) return WAIT;
+    return job.state === 'done' ? END : WORK;
+  }
+  function groupStatus(g) {
+    const list = g.items.map(status);
+    return list.every(x => x === END) ? END : list.some(x => x !== WAIT) ? WORK : WAIT;
+  }
+  const lenText = it => it.type === 'cp' ? it.len + 'Y CP' : '드롭십 DR ' + it.lens.map(n => n + (it.ch === 'MAKOWER' ? 'M' : 'Y')).join('·');
+  const shortItem = it => `${M.CHANNEL[it.ch] || it.ch} · ${lenText(it)}`;
+  // 한 오더 안에 같은 이름이 둘이면 CP 이름이나 오더번호를 붙여 구분한다
+  function itemName(it) {
+    const g = groups.find(x => x.items.includes(it)), name = shortItem(it);
+    return g && g.items.filter(x => shortItem(x) === name).length > 1 ? `${name} · ${it.type === 'cp' ? it.cp : it.order}` : name;
   }
   function cards() {
     const q = query.trim().toUpperCase();
-    const list = items.filter(it => it.type === tab && (!brand || it.brand === brand) &&
-      (!q || [it.order, it.cp, it.po, it.group, M.CHANNEL[it.ch]].join(' ').toUpperCase().includes(q)));
-    return list.map(it => {
-      const [label, cls] = status(it);
-      const sub = it.type === 'cp' ? `${it.cp} · ${it.sets}세트 · PO ${it.po}` : `${it.skus.length}품목 · ${comma(it.skus.reduce((s, k) => s + k.rolls, 0))}롤 · PO ${it.po}`;
-      return `<button class="card item" data-a="open" data-id="${esc(it.id)}"><div class="row between"><b>${esc(it.order)} · ${esc(M.CHANNEL[it.ch] || it.ch)} · ${esc(it.type === 'cp' ? it.len + 'Y' : it.lens.map(n => n + (it.ch === 'MAKOWER' ? 'M' : 'Y')).join('·'))}</b><span class="tag ${cls}">${label}</span></div>` +
-        `<div class="lbl">${esc(M.BRAND[it.brand])} · ${esc(it.group)} · ${esc(sub)}${it.date ? ' · 출고 ' + esc(it.date) : ''}</div></button>`;
+    const list = groups.filter(g => (!brand || g.brand === brand) && (!stateTab || groupStatus(g)[0] === stateTab) &&
+      (!q || g.items.some(it => [it.order, it.cp, it.po, it.group, M.CHANNEL[it.ch]].join(' ').toUpperCase().includes(q))));
+    return list.map(g => {
+      const [label, cls] = groupStatus(g), done = g.items.filter(it => status(it) === END).length;
+      const names = [...new Set(g.items.map(it => it.group).filter(Boolean))], dates = [...new Set(g.items.map(it => it.date).filter(Boolean))].sort();
+      return `<button class="card item" data-a="open" data-key="${esc(g.key)}"><div class="row between"><b>${esc(g.orders.join(' · '))}</b><span class="tag ${cls}">${label}${done && label !== DONE ? ` (${done}/${g.items.length} 완료)` : ''}</span></div>` +
+        `<div class="lbl">${esc(M.BRAND[g.brand])} · ${esc(names.slice(0, 3).join(', '))}${dates.length ? ' · 출고 ' + esc(dates[0]) : ''}</div>` +
+        `<div class="row">${g.items.map(it => `<span class="tag ${status(it)[1]}">${esc(itemName(it))}</span>`).join('')}</div></button>`;
     }).join('') || '<p class="lbl">해당하는 오더가 없습니다.</p>';
   }
   function viewHome() {
     if (!data) return bar('DR 공장', '케이스팩 · 드롭십 DR') + `<main><div class="card"><b>자료가 없습니다</b><p class="lbl">설정에서 주소와 받기 코드를 넣거나, 본사가 준 자료 파일을 여세요.</p></div><button class="btn wide" data-a="settings">설정 열기</button></main>`;
-    const tabs = [['cp', '케이스팩'], ['dr', '드롭십 DR']].map(([k, t]) => `<button class="seg ${tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
+    const tabs = [['', '전체'], ['대기', '대기'], ['작업 중', '작업 중'], [DONE, DONE]].map(([k, t]) => `<button class="seg ${stateTab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
     const brands = [['', '전체'], ['ANDOVER', '앤도버'], ['RILEY', '라일리']].map(([k, t]) => `<button class="chip ${brand === k ? 'hit' : ''}" data-a="brand" data-v="${k}">${t}</button>`).join('');
     const notes = data.notes && data.notes.length ? `<details><summary>자료 알림 ${data.notes.length}건</summary>${data.notes.map(n => `<div class="lbl">${esc(n)}</div>`).join('')}</details>` : '';
     return bar('DR 공장', `자료 ${data.made} · 오더리스트 ${data.source}`) +
       `<main><div class="row between"><div class="row">${tabs}</div><button class="chip" data-a="refresh">새로고침</button></div><div class="row">${brands}<input id="q" placeholder="오더번호·CP·PO 검색" value="${esc(query)}"></div>${notes}<div id="list">${cards()}</div></main>`;
+  }
+  // 오더 안의 작업 바꾸기
+  const groupNow = () => groups.find(g => g.key === view.key);
+  function itemTabs() {
+    const g = groupNow();
+    if (!g || g.items.length < 2) return '';
+    return `<div class="itemtabs">${g.items.map(it => `<button class="seg ${it.id === view.id ? 'on' : ''}" data-a="item" data-id="${esc(it.id)}"><b>${esc(itemName(it))}</b><small class="tag ${status(it)[1]}">${status(it)[0]}</small></button>`).join('')}</div>`;
+  }
+  function orderFoot() {
+    const g = groupNow(), job = jobs[view.id];
+    if (!g || !job) return '';
+    const all = g.items.length > 1 ? '<button class="btn k wide" data-a="sendAll">이 오더 전체 PDF 한번에 보내기</button>' : '';
+    return `${all}<div class="foot"><button class="btn k" data-a="keep">저장</button><button class="btn" data-a="finish">${job.state === 'done' ? '✔ ' + DONE : '완료'}</button></div>`;
+  }
+  // 완료·보내기를 막는 이유. 없으면 ''
+  function blocker(job) {
+    if (!job) return '아직 작업 전';
+    const c = job.type === 'cp' ? M.checkCase(job, Object.values(jobs)) : M.checkDrop(job);
+    if (c.errors.length) return c.errors[0];
+    if (job.type === 'dr') {
+      const filled = job.boxes.filter(b => Object.keys(b.items).length);
+      if (!filled.length) return '담은 박스가 없습니다';
+      if (filled.some(b => !b.closed)) return '마감 안 한 박스가 있습니다';
+    }
+    if (job.brand === 'ANDOVER' && !job.collection) return 'COLLECTION 을 넣으세요';
+    return '';
   }
   function viewSettings() {
     return bar('설정', '', true) + `<main><div class="card"><label>주소 (Apps Script 웹 앱 URL)<input id="url" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>` +
@@ -1174,26 +1307,25 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   }
 
   // ---------------------------------------------------------------- 케이스팩
+  const skuText = (d, c) => d || c ? `${d || '?'} - ${c || '?'}` : '입력 필요';
   function viewCase() {
     const job = jobs[view.id], R = M.ranges(job), andover = job.brand === 'ANDOVER';
-    const tagText = job.source !== 'buyer' ? '직접 입력' : M.changed(job) ? '현장 수정' : '바이어 구성';
+    const tagText = M.changed(job) ? '현장 수정' : job.source === 'buyer' ? '바이어 구성' : job.source === 'orderlist' ? '오더리스트 순서' : '직접 입력';
     const others = Object.values(jobs);
     const chk = M.checkCase(job, others);
+    const starts = job.groups.map((g, i) => `<div class="start"><span class="lbl">${M.letter(i)} 시작 번호</span><button class="field big ${!i || g.fixed ? '' : 'auto'}" data-a="first" data-g="${i}">${R[i].start == null ? (i ? '' : '입력') : R[i].start}</button><small class="lbl">${R[i].start == null ? '&nbsp;' : '~ ' + R[i].end}</small></div>`).join('');
     const groups = job.groups.map((g, i) => {
-      const n = M.size(g);
-      const chips = g.items.length ? g.items.map((x, k) => `<button class="chip" data-a="sku" data-g="${i}" data-k="${k}">${esc(x.dsn)}-${esc(x.color)}</button>`).join('') + `<button class="chip" data-a="addSku" data-g="${i}">＋ 컬러</button>` :
-        `<span class="lbl">SKU 수</span><button class="field" data-a="skuCount" data-g="${i}">${g.n || ''}</button>`;
-      const design = andover ? '' : `<div class="row"><span class="lbl">패킹리스트 품번·컬러</span>${[['dsnFrom', '첫 품번'], ['dsnTo', '끝 품번'], ['colorFrom', '첫 컬러'], ['colorTo', '끝 컬러']]
-        .map(([k, t]) => `<input class="small" data-g="${i}" data-f="${k}" placeholder="${t}" value="${esc(g[k])}">`).join('')}</div>`;
-      return `<div class="card on"><div class="row between"><b>묶음 ${M.letter(i)} · ${n}${andover ? '컬러' : ' SKU'} · ${n * job.len} YDS/카톤</b><span class="tag">${tagText}</span></div><div class="row">${chips}</div>` +
-        `<div class="row"><span class="lbl">카톤 수</span><button class="field" data-a="count" data-g="${i}">${g.count}</button><span class="lbl">시작 번호</span><button class="field ${g.fixed || !i ? '' : 'auto'}" data-a="first" data-g="${i}">${R[i].start == null ? '' : R[i].start}</button>` +
-        `<b>${R[i].start == null ? '' : '→ ' + R[i].start + ' ~ ' + R[i].end}</b></div>${design}</div>`;
+      const n = M.size(g), e = M.ends(g);
+      const summary = `<button class="summary" data-a="detail" data-g="${i}"><span><em>첫</em><b>${esc(skuText(e.dsnFrom, e.colorFrom))}</b></span><span><em>끝</em><b>${esc(skuText(e.dsnTo, e.colorTo))}</b></span><small>눌러서 디자인-컬러 ${g.items.length ? n + '개 보기·수정' : '입력'}</small></button>`;
+      const sku = andover ? '' : `<span class="lbl">SKU 수</span><button class="field" data-a="skuCount" data-g="${i}">${n || ''}</button>`;
+      return `<div class="card on"><div class="row between"><b>묶음 ${M.letter(i)} · ${n}${andover ? '컬러' : ' SKU'} · ${n * job.len} YDS/카톤</b><span class="tag">${tagText}</span></div>${summary}` +
+        `<div class="row">${sku}<span class="lbl">카톤 수</span><button class="field" data-a="count" data-g="${i}">${g.count}</button><b>${R[i].start == null ? '' : '카톤 ' + R[i].start + ' ~ ' + R[i].end}</b></div></div>`;
     }).join('');
     const total = job.groups.reduce((s, g) => s + g.count, 0), yards = job.groups.reduce((s, g) => s + g.count * M.size(g) * job.len, 0);
     return bar(`${job.order} ${M.CHANNEL[job.ch] || job.ch} · ${job.len}Y`, `${job.cp} · PO ${job.po}`, true) + `<main>${conflictBanner(job)}` +
-      `<div class="card"><div class="row"><span class="lbl">시작 카톤번호</span><button class="field big" data-a="start">${job.start || ''}</button></div>` +
-      (andover ? `<div class="row"><span class="lbl">COLLECTION</span><button class="chip" data-a="coll">${esc(job.collection || '입력하세요')}</button><span class="lbl">STYLE</span><button class="chip" data-a="style">${esc(job.style)}</button></div>` : '') +
-      `</div>${groups}<div class="row"><button class="chip" data-a="addGroup">＋ 묶음</button>${job.groups.length > 1 ? '<button class="chip" data-a="delGroup">묶음 삭제</button>' : ''}<button class="chip" data-a="reset">처음 구성으로</button></div>` +
+      `<div class="card"><div class="starts">${starts}</div></div>` +
+      (andover ? `<div class="card"><div class="row"><span class="lbl">COLLECTION</span><button class="chip" data-a="coll">${esc(job.collection || '입력하세요')}</button><span class="lbl">STYLE</span><button class="chip" data-a="style">${esc(job.style)}</button></div></div>` : '') +
+      `${groups}<div class="row"><button class="chip" data-a="addGroup">＋ 묶음</button>${job.groups.length > 1 ? '<button class="chip" data-a="delGroup">묶음 삭제</button>' : ''}<button class="chip" data-a="reset">처음 구성으로</button></div>` +
       `<div class="row between"><b>${total}카톤 · ${comma(yards)} YDS</b></div>${checkBox(chk)}` +
       `<button class="btn k wide" data-a="sendCase" ${chk.errors.length ? 'disabled' : ''}>본사에 PDF 3개 보내기 (패킹리스트·카톤마크·CP 카톤넘버)</button>` +
       `<button class="btn wide" data-a="labelCase" ${chk.errors.length ? 'disabled' : ''}>라벨 프린터 출력</button>` +
@@ -1212,9 +1344,8 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   function casePacking(job) {
     const R = M.ranges(job);
     const blocks = job.groups.map((g, i) => {
-      const n = M.size(g), a = g.items[0], z = g.items[g.items.length - 1];
-      return {dsnFrom: a ? a.dsn : g.dsnFrom, dsnTo: a ? z.dsn : g.dsnTo, colorFrom: a ? a.color : g.colorFrom, colorTo: a ? z.color : g.colorTo,
-        boxFrom: R[i].start, boxTo: R[i].end, len: job.len, skus: n, total: job.len * n, sum: job.len * n * g.count, label: M.letter(i)};
+      const n = M.size(g);
+      return {...M.ends(g), boxFrom: R[i].start, boxTo: R[i].end, len: job.len, skus: n, total: job.len * n, sum: job.len * n * g.count, label: M.letter(i)};
     });
     const yards = blocks.reduce((s, b) => s + b.sum, 0);
     return P.caseSheets({maker: job.ch === 'MAIN' ? '케이스팩' : '케이스팩 ' + (M.CHANNEL[job.ch] || job.ch), vendor: M.BRAND[job.brand] === '앤도버' ? 'ANDOVER' : 'RILEY',
@@ -1242,7 +1373,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
       const brandName = job.brand === 'ANDOVER' ? 'andoverCase' : 'rileyCase';
       const pages = L.toLabels(caseMarkPages(job, cartons), brandName);
       cartons.forEach(c => job.printed[c.ct] = 1);
-      save(job);
+      save(job, true);
       const lab = L.LABEL[job.brand];
       offer(`라벨 ${pages.length}장 (${lab.w}×${lab.h}mm)`, [pdfFile(`라벨 ${job.order} ${job.len}Y ${cartons[0].ct}-${cartons[cartons.length - 1].ct}.pdf`, Pdf.build(pages, data.barcodes))],
         `카톤 ${cartons.length}개 · 카톤당 ${lab.copies}장. Zebra Print 에서 매수는 1.`);
@@ -1285,6 +1416,53 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   function preview(pg) {
     modal('<h3>라벨 미리보기</h3><canvas id="pv"></canvas><button class="btn off wide" data-m="x">닫기</button>', close);
     draw($('#pv'), pg, 5);
+  }
+
+  // ---------------------------------------------------------------- 묶음 상세 (디자인-컬러)
+  const splitSku = v => { const m = /^(.+)-([^-]+)$/.exec(v); return m ? {dsn: m[1], color: m[2]} : null; };
+  function detail(job, gi) {
+    const g = job.groups[gi];
+    if (!g.items.length) return manualEnds(job, gi);
+    modal(`<h3>묶음 ${M.letter(gi)} · ${g.items.length}개</h3><div class="skulist">${g.items.map((x, k) => `<button data-m="r${k}"><span>${k + 1}</span><b>${esc(x.dsn)} - ${esc(x.color)}</b></button>`).join('')}</div>` +
+      `<p class="lbl">틀린 줄을 누르면 고칠 수 있습니다.</p><button class="btn g wide" data-m="add">＋ 디자인-컬러 추가</button><button class="btn off wide" data-m="x">닫기</button>`, m => {
+      if (m === 'x') return close();
+      if (m === 'add') return editSku(job, gi, -1);
+      editSku(job, gi, +m.slice(1));
+    });
+  }
+  const pickBox = (job, value) => {
+    const opts = M.options(data, job);
+    return `<label>목록에서 고르기<select id="pick"><option value="">— 고르세요 —</option>${opts.map(o => `<option ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+  };
+  function editSku(job, gi, k) {
+    const g = job.groups[gi], x = g.items[k], value = x ? x.dsn + '-' + x.color : '';
+    const moves = k < 0 ? '' : job.groups.map((o, i) => i === gi ? '' : `<button class="btn g wide" data-m="to${i}">묶음 ${M.letter(i)} 로 옮기기</button>`).join('');
+    modal(`<h3>${k < 0 ? '디자인-컬러 추가' : (k + 1) + '번째 · ' + esc(value)}</h3>${pickBox(job, value)}` +
+      `<div class="row"><input id="dsn" placeholder="디자인" value="${esc(x ? x.dsn : '')}"><input id="col" placeholder="컬러" value="${esc(x ? x.color : '')}"></div>` +
+      `<button class="btn wide" data-m="ok">적용</button>${moves}${k < 0 ? '' : '<button class="btn off wide" data-m="del">이 줄 빼기</button>'}<button class="btn off wide" data-m="x">뒤로</button>`, m => {
+      if (m === 'x') return detail(job, gi);
+      if (m === 'ok') {
+        const dsn = $('#dsn').value.trim().toUpperCase(), color = $('#col').value.trim().toUpperCase();
+        if (!dsn || !color) return toast('디자인과 컬러를 모두 넣으세요');
+        if (k < 0) g.items.push({dsn, color, style: job.style}); else Object.assign(x, {dsn, color});
+        g.n = 0;
+      } else if (m === 'del') { g.items.splice(k, 1); g.n = 0; }
+      else if (m.startsWith('to')) { job.groups[+m.slice(2)].items.push(...g.items.splice(k, 1)); g.n = 0; }
+      save(job); render();
+      if (g.items.length) detail(job, gi); else close();
+    });
+    $('#pick').addEventListener('change', e => { const v = splitSku(e.target.value); if (v) { $('#dsn').value = v.dsn; $('#col').value = v.color; } });
+  }
+  // 목록이 없는 오더: 첫·끝만 직접 적는다
+  function manualEnds(job, gi) {
+    const g = job.groups[gi];
+    const field = (id, label, v) => `<label>${label}<input id="${id}" value="${esc(v)}"></label>`;
+    modal(`<h3>묶음 ${M.letter(gi)} 디자인-컬러</h3>${field('dsnFrom', '첫 디자인', g.dsnFrom)}${field('colorFrom', '첫 컬러', g.colorFrom)}${field('dsnTo', '끝 디자인', g.dsnTo)}${field('colorTo', '끝 컬러', g.colorTo)}` +
+      `<button class="btn wide" data-m="ok">적용</button><button class="btn g wide" data-m="add">디자인-컬러를 한 줄씩 넣기</button><button class="btn off wide" data-m="x">닫기</button>`, m => {
+      if (m === 'add') return editSku(job, gi, -1);
+      if (m === 'ok') { for (const k of ['dsnFrom', 'colorFrom', 'dsnTo', 'colorTo']) g[k] = $('#' + k).value.trim().toUpperCase(); save(job); render(); }
+      close();
+    });
   }
 
   // ---------------------------------------------------------------- 드롭십
@@ -1334,6 +1512,11 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     if (job.brand === 'ANDOVER' && !job.collection) { toast('COLLECTION 을 넣으세요'); return null; }
     return boxes;
   }
+  function dropFiles(job, boxes) {
+    const tag = `${job.order} ${M.CHANNEL[job.ch] || job.ch} ${boxes[0].no}-${boxes[boxes.length - 1].no}`;
+    return [pdfFile(`패킹리스트 (${tag}).pdf`, Pdf.build(dropPacking(job, boxes).map(P.toPage), {})),
+      pdfFile(`카톤마크 (${tag}).pdf`, Pdf.build(dropMarkPages(job, boxes), {}))];
+  }
   function labelDrop(job) {
     const boxes = dropBoxes(job);
     if (!boxes) return;
@@ -1345,7 +1528,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
       if (!pick.length) return toast('박스를 고르세요');
       const pages = L.toLabels(dropMarkPages(job, pick), job.brand === 'ANDOVER' ? 'andoverDrop' : 'rileyDrop');
       pick.forEach(b => b.printed = true);
-      save(job);
+      save(job, true);
       render();
       const lab = L.LABEL[job.brand];
       offer(`라벨 ${pages.length}장 (${lab.w}×${lab.h}mm)`, [pdfFile(`라벨 ${job.order} ${pick[0].no}-${pick[pick.length - 1].no}.pdf`, Pdf.build(pages, data.barcodes))],
@@ -1354,16 +1537,21 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   }
 
   // ---------------------------------------------------------------- 동작
-  async function open(id) {
+  async function openItem(id, key) {
     const it = items.find(x => x.id === id);
     if (!it) return;
     if (server[id] && (!jobs[id] || (server[id].rev > (jobs[id].rev || 0) && !jobs[id].dirty))) await pull(id);
     if (!jobs[id]) jobs[id] = it.type === 'cp' ? M.newCaseJob(data, it) : M.newDropJob(data, it);
-    view = {name: it.type, id};
+    view = {name: it.type, id, key};
     sel = null;
+    render();
+  }
+  async function open(key) {
+    const g = groups.find(x => x.key === key);
+    if (!g) return;
     history.pushState({}, '');
     window.scrollTo(0, 0);
-    render();
+    await openItem((g.items.find(it => status(it) !== END) || g.items[0]).id, key);
   }
   const home = () => { view = {name: 'home'}; render(); };
 
@@ -1371,33 +1559,66 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     home: () => history.state ? history.back() : home(),
     settings: () => { view = {name: 'settings'}; history.pushState({}, ''); render(); },
     refresh: () => refresh(),
-    tab: d => { tab = d.v; LS.set('dr_tab', tab); render(); },
+    tab: d => { stateTab = d.v; render(); },
     brand: d => { brand = d.v; LS.set('dr_brand', brand); render(); },
-    open: d => open(d.id),
+    open: d => open(d.key),
+    item: d => openItem(d.id, view.key),
+    keep: (d, job) => {
+      // 지금 화면과, 이 오더에서 손댄 다른 작업까지 함께 저장한다
+      for (const j of groupNow().items.map(it => jobs[it.id]).filter(j => j && (j === job || j.updated))) {
+        if (j.state !== 'done') j.state = 'work';
+        save(j, true);
+        clearTimeout(pushTimers[j.id]);
+        push(j);
+      }
+      render();
+      toast(job.state === 'done' ? '저장했습니다 (' + DONE + ')' : '저장했습니다 (작업 중)');
+    },
+    finish: () => {
+      const list = groupNow().items.map(it => ({it, job: jobs[it.id], why: blocker(jobs[it.id])}));
+      const rows = list.map(({it, job, why}, i) => {
+        const warn = why || !job ? [] : (job.type === 'cp' ? M.checkCase(job, []) : M.checkDrop(job)).warnings;
+        return `<label class="pick"><input type="checkbox" data-pick="${i}" ${why ? 'disabled' : 'checked'}><span><b>${esc(itemName(it))}</b>${job && job.state === 'done' ? ' (완료됨)' : ''}<small class="lbl">${esc(why || warn.join(' / '))}</small></span></label>`;
+      }).join('');
+      modal(`<h3>패킹완료 처리</h3>${rows}<button class="btn wide" data-m="ok">체크한 작업 완료</button><button class="btn off wide" data-m="x">취소</button>`, m => {
+        if (m !== 'ok') return close();
+        const picked = [...document.querySelectorAll('[data-pick]:checked')].map(e => list[+e.dataset.pick].job);
+        if (!picked.length) return toast('완료할 작업이 없습니다');
+        close();
+        picked.forEach(j => { j.state = 'done'; save(j, true); clearTimeout(pushTimers[j.id]); push(j); });
+        render();
+        toast(`${picked.length}건 ${DONE}`);
+      });
+    },
+    sendAll: () => {
+      const files = [], skipped = [];
+      for (const it of groupNow().items) {
+        const job = jobs[it.id];
+        let why = blocker(job);
+        if (!why && job.type === 'cp' && !data.barcodes[job.cp]) why = job.cp + ' 바코드가 없습니다';
+        if (why) { skipped.push(`${itemName(it)}: ${why}`); continue; }
+        files.push(...(job.type === 'cp' ? caseFiles(job) : dropFiles(job, M.closedBoxes(job))));
+      }
+      if (!files.length) return toast('보낼 수 있는 작업이 없습니다 - ' + skipped[0]);
+      offer('이 오더 PDF 전체', files, skipped.length ? '빠진 작업 · ' + skipped.join(' / ') : '모든 작업을 함께 보냅니다.');
+    },
     saveCfg: () => { cfg = {url: $('#url').value.trim(), code: $('#code').value.trim().toUpperCase()}; LS.set('dr_settings', cfg); home(); refresh(); },
     takeServer: async (d, job) => { if (await pull(job.id)) render(); },
     keepMine: (d, job) => { job.conflict = null; push(job, true); render(); },
-    seen: (d, job) => { delete job.changes; save(job); render(); },
+    seen: (d, job) => { delete job.changes; save(job, true); render(); },
     coll: (d, job) => ask('COLLECTION (BY 뒤 이름까지)', job.collection, v => { job.collection = v.toUpperCase(); save(job); render(); }),
     style: (d, job) => choose('STYLE', ['A', 'CS', 'AD', 'MU'].map(s => [s, () => { job.style = s; save(job); render(); }])),
     // 케이스팩
-    start: (d, job) => keypad('시작 카톤번호', job.start, v => { job.start = v; job.printed = {}; save(job); render(); }),
     count: (d, job) => keypad(`묶음 ${M.letter(+d.g)} 카톤 수`, job.groups[d.g].count, v => { job.groups[d.g].count = v; save(job); render(); }),
-    first: (d, job) => keypad(`묶음 ${M.letter(+d.g)} 시작 번호`, M.ranges(job)[d.g].start, v => {
+    first: (d, job) => +d.g && !job.start ? toast('A 시작 번호를 먼저 넣으세요') : keypad(`묶음 ${M.letter(+d.g)} 시작 번호`, M.ranges(job)[d.g].start, v => {
       if (!+d.g) job.start = v; else job.groups[d.g].fixed = v;
       job.printed = {}; save(job); render();
     }, +d.g && job.groups[d.g].fixed ? [['자동 번호로', () => { job.groups[d.g].fixed = 0; save(job); render(); }]] : []),
-    skuCount: (d, job) => keypad('SKU 수', job.groups[d.g].n, v => { job.groups[d.g].n = v; save(job); render(); }),
-    sku: (d, job) => {
-      const g = job.groups[d.g], x = g.items[d.k];
-      choose(`${x.dsn}-${x.color}`, [['이 묶음에서 빼기', () => { g.items.splice(+d.k, 1); g.n = 0; save(job); render(); }]].concat(
-        job.groups.map((o, i) => i === +d.g ? null : [`묶음 ${M.letter(i)} 로 옮기기`, () => { o.items.push(...g.items.splice(+d.k, 1)); g.n = 0; save(job); render(); }]).filter(Boolean)));
-    },
-    addSku: (d, job) => ask('추가할 품번-컬러 (예: 10730-L)', '', v => {
-      const m = /^(.+)-([^-]+)$/.exec(v.toUpperCase());
-      if (!m) return toast('품번-컬러 모양으로 넣으세요');
-      job.groups[d.g].items.push({dsn: m[1], color: m[2], style: job.style}); save(job); render();
+    skuCount: (d, job) => keypad(`묶음 ${M.letter(+d.g)} SKU 수`, M.size(job.groups[d.g]), v => {
+      if (M.skuList(data, job).length) M.reslice(data, job, +d.g, v); else job.groups[d.g].n = v;
+      save(job); render();
     }),
+    detail: (d, job) => detail(job, +d.g),
     addGroup: (d, job) => { job.groups.push({items: [], n: 0, count: job.sets, fixed: 0, dsnFrom: '', dsnTo: '', colorFrom: '', colorTo: ''}); save(job); render(); },
     delGroup: (d, job) => choose('어느 묶음을 지울까요?', job.groups.map((g, i) => [`묶음 ${M.letter(i)} (${M.size(g)})`, () => { job.groups.splice(i, 1); save(job); render(); }])),
     reset: (d, job) => choose('구성·카톤 수를 처음대로 돌릴까요?', [['처음대로', () => {
@@ -1458,10 +1679,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     },
     sendDrop: (d, job) => {
       const boxes = dropBoxes(job);
-      if (!boxes) return;
-      const tag = `${job.order} ${M.CHANNEL[job.ch] || job.ch} ${boxes[0].no}-${boxes[boxes.length - 1].no}`;
-      offer('본사에 보낼 PDF', [pdfFile(`패킹리스트 (${tag}).pdf`, Pdf.build(dropPacking(job, boxes).map(P.toPage), {})),
-        pdfFile(`카톤마크 (${tag}).pdf`, Pdf.build(dropMarkPages(job, boxes), {}))], `마감한 박스 ${boxes.length}개`);
+      if (boxes) offer('본사에 보낼 PDF', dropFiles(job, boxes), `마감한 박스 ${boxes.length}개`);
     },
     labelDrop: (d, job) => labelDrop(job)
   };
@@ -1475,7 +1693,6 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.id === 'q') { query = t.value; $('#list').innerHTML = cards(); }
-    else if (t.dataset.f) { const job = jobs[view.id]; job.groups[t.dataset.g][t.dataset.f] = t.value.trim().toUpperCase(); save(job); }
   });
   document.addEventListener('change', async e => {
     const t = e.target;
