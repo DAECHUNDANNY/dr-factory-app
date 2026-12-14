@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-bd7e2a90">
+<meta name="build" content="dr-7eeb15d4">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -852,6 +852,8 @@ details{margin:6px 0}
   const BOX_CAP = {ANDOVER: {5: 16, 10: 12, 15: 8}, RILEY: {10: 12, 15: 9, 20: 8}};
   const boxCap = (brand, len) => (BOX_CAP[brand] || {})[len] || Math.max(1, Math.floor(120 / len));
 
+  // 케이스팩 한 카톤의 SKU 수: 라일리 15Y 는 낱개 박스(9롤)와 달리 10까지 담는다 (2026 출고분 대조)
+  const caseCap = (brand, len) => brand === 'RILEY' && len === 15 ? 10 : boxCap(brand, len);
   // CP 이름 끝 숫자 = 전체 SKU 수. 구성 문서가 없으면 한 카톤에 드는 수를 넘지 않게 고르게 나눈다
   function splitSkus(cp, max) {
     const m = /-(\d+)\s*$/.exec(cp), total = m ? +m[1] : 0;
@@ -934,7 +936,14 @@ details{margin:6px 0}
     let list = job.brand === 'RILEY' ? skuList(data, job) : [];
     const doc = job.brand === 'ANDOVER' ? data.casepack[job.order + '|' + job.len] : null;
     if (doc) list = [].concat(...doc.lists.map(l => l.items.map(x => ({dsn: x.dsn, color: x.color}))));
-    return uniq(list.concat(...job.groups.map(g => g.items)).map(x => x.dsn + '-' + x.color));
+    return uniq(list.concat(leftOut(data, job), ...job.groups.map(g => g.items)).map(x => x.dsn + '-' + x.color));
+  }
+  // 케이스팩에서 뺀 판넬·와이드 (필요하면 묶음 상세에서 넣을 수 있다)
+  const leftOut = (data, job) => ((data.skuLeft || {})[job.order + '|' + job.cp] || []).map(x => ({dsn: x[0], color: x[1]}));
+  // CP 이름(CP15-…)과 오더리스트 PACKING(10Y CP) 의 필장이 다르면 라벨의 야드가 틀린다
+  function lenClash(job) {
+    const m = /^CP(\d\d)-/.exec(job.cp);
+    return m && +m[1] !== job.len ? `CP 이름은 ${+m[1]}Y 인데 오더리스트는 ${job.len}Y 입니다. 본사에 확인하세요` : '';
   }
   const signature = job => JSON.stringify(job.groups.map(g => g.items.map(x => x.dsn + '~' + x.color).concat(g.items.length ? 0 : g.n)));
 
@@ -951,9 +960,9 @@ details{margin:6px 0}
     else if (list.length) {
       let at = 0;                                        // 오더리스트 순서대로 잘라 담는다
       const total = /-(\d+)\s*$/.exec(it.cp);
-      const sizes = splitSkus(total && +total[1] === list.length ? it.cp : 'x-' + list.length, boxCap(it.brand, it.len));
+      const sizes = splitSkus(total && +total[1] === list.length ? it.cp : 'x-' + list.length, caseCap(it.brand, it.len));
       groups = sizes.map(n => ({...blank(), items: list.slice(at, at += n).map(x => ({...x, style}))}));
-    } else groups = splitSkus(it.cp, boxCap(it.brand, it.len)).map(n => ({...blank(), n}));
+    } else groups = splitSkus(it.cp, caseCap(it.brand, it.len)).map(n => ({...blank(), n}));
     const job = {id: it.id, type: 'cp', brand: it.brand, ch: it.ch, order: it.order, len: it.len, cp: it.cp, sets: it.sets,
       po: it.po, collection: coll, style, source: doc ? 'buyer' : list.length ? 'orderlist' : 'manual',
       groups, start: 0, printed: {}, rev: 0};
@@ -1019,6 +1028,7 @@ details{margin:6px 0}
   // 막아야 할 문제(errors)와 알려 줄 것(warnings)
   function checkCase(job, others) {
     const errors = [], warnings = [], r = ranges(job);
+    if (lenClash(job)) errors.push(lenClash(job));
     if (!job.start) errors.push('시작 카톤번호를 넣으세요');
     job.groups.forEach((g, i) => {
       if (!size(g)) errors.push(`묶음 ${letter(i)}: 컬러(SKU) 수가 없습니다`);
@@ -1184,7 +1194,7 @@ details{margin:6px 0}
     return out;
   }
 
-  return {CHANNEL, BRAND, items, shipTotals, styleOf, needsChrome, chromeUrl, orderGroups, shipInfo, kindOf, KINDS, muSpec, jobStyle, shipKey, numbersOf, locked, planNumbers, applyNumber, overlaps, changesFor, changeText, packingHead, boxCap, autoPack, setStart, overBoxes, collection, shortName, titles, dropLine, splitSkus, newCaseJob, skuList, options, reslice, ends, size, changed, ranges, caseCartons,
+  return {CHANNEL, BRAND, items, shipTotals, styleOf, needsChrome, chromeUrl, orderGroups, shipInfo, kindOf, KINDS, muSpec, jobStyle, leftOut, lenClash, shipKey, numbersOf, locked, planNumbers, applyNumber, overlaps, changesFor, changeText, packingHead, boxCap, autoPack, setStart, overBoxes, collection, shortName, titles, dropLine, splitSkus, newCaseJob, skuList, options, reslice, ends, size, changed, ranges, caseCartons,
     caseCpn, checkCase, newDropJob, refreshDrop, packedMap, remaining, addBox, put, boxInfo, setNumber, nextNumber, checkDrop,
     closedBoxes, dropCartons, packRows, letter, design};
 });
@@ -1231,7 +1241,6 @@ details{margin:6px 0}
       g.fillStyle = '#fff'; text(head.mark, LEFT + 165, 77, 28, 'center', true, 310); g.fillStyle = '#111';
     }
     if (head.date) text(head.date, RIGHT, 118, 22, 'right');
-    text('P-' + pageNo, RIGHT, H - 50, 28, 'right');
     // 제목 줄
     const y = TOP - ROW;
     ['BOXNO', 'DESIGN', 'COLOR'].forEach((t, i) => text(t, (X[i] + X[i + 1]) / 2, y + ROW / 2, 22, 'center', true));
@@ -1294,6 +1303,51 @@ details{margin:6px 0}
     return pages;
   }
 
+  // 합본 맨 앞 요약: 작업마다 카톤 번호·수·야드, 아래에 합계
+  // head: {order, date}, rows: [{packing, vendor, mark, nos, boxes, qty, unit}]
+  function summarySheets(head, rows) {
+    const pages = [], X2 = [70, 300, 700, 920, 1010, 1170], PER = 24;
+    const total = rows.reduce((t, r) => { t.boxes += r.boxes; t[r.unit] = (t[r.unit] || 0) + r.qty; return t; }, {boxes: 0});
+    for (let at = 0; at < rows.length; at += PER) {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.textBaseline = 'middle';
+      const text = (t, x, y, size, align, bold, maxW) => { g.fillStyle = '#111'; g.font = `${bold ? '700 ' : ''}${size}px ${FONT}`; g.textAlign = align || 'left'; g.fillText(String(t), x, y, maxW); };
+      const rule = (y, w) => { g.fillStyle = '#222'; g.fillRect(70, y, 1100, w || 1.5); };
+      text('PACKING SUMMARY', W / 2, 90, 44, 'center', true);
+      text('ORDER NO  ' + head.order, 70, 170, 30, 'left', true, 800);
+      text(head.date, 1170, 170, 24, 'right');
+      ['PACKING', '거래처·품명', 'C/T NO', '카톤', '수량'].forEach((t, i) => text(t, X2[i] + 8, 232, 22, 'left', true));
+      rule(256, 3);
+      rows.slice(at, at + PER).forEach((r, i) => {
+        const y = 290 + i * 54;
+        text(r.packing, X2[0] + 8, y, 24, 'left', true, 215);
+        text(r.vendor + (r.mark ? ' · MAKOWER' : ''), X2[1] + 8, y, 22, 'left', false, 385);
+        text(r.nos, X2[2] + 8, y, 26, 'left', true, 205);
+        text(r.boxes, X2[4] - 14, y, 26, 'right', true);
+        text(comma(r.qty) + r.unit, X2[5] - 6, y, 24, 'right', false, 150);
+        rule(y + 27);
+      });
+      if (at + PER >= rows.length) {
+        const y = 290 + (rows.length - at) * 54 + 10;
+        text('합계', X2[0] + 8, y, 30, 'left', true);
+        text(total.boxes + ' CTNS', X2[4] - 14, y, 30, 'right', true);
+        text(['Y', 'M'].filter(u => total[u]).map(u => comma(total[u]) + u).join(' + '), X2[5] - 6, y + 44, 28, 'right', true);
+      }
+      pages.push(c);
+    }
+    return pages;
+  }
+  // 합친 문서 전체에 쪽 번호
+  function number(pages) {
+    pages.forEach((c, i) => {
+      const g = c.getContext('2d');
+      g.fillStyle = '#111'; g.font = `24px ${FONT}`; g.textAlign = 'right'; g.textBaseline = 'middle';
+      g.fillText(`${i + 1} / ${pages.length}`, RIGHT, H - 50);
+    });
+    return pages;
+  }
+
   // 캔버스 -> pdf.js 의 JPEG 쪽
   function toPage(canvas) {
     const url = canvas.toDataURL('image/jpeg', 0.9), raw = atob(url.split(',')[1]);
@@ -1302,7 +1356,7 @@ details{margin:6px 0}
     return {w: 210, h: 297, jpg: {w: canvas.width, h: canvas.height, bytes}, ops: []};
   }
 
-  root.Packing = {caseSheets, dropSheets, toPage};
+  root.Packing = {caseSheets, dropSheets, summarySheets, number, toPage};
 })(this);
 </script>
 <script>
@@ -1774,7 +1828,7 @@ details{margin:6px 0}
     return bar(`${M.CHANNEL[job.ch] || job.ch} · ${job.len}Y CP`, `${job.order} · ${job.cp} · PO ${job.po}`, true) + `<main>${qtyBanner(job)}${muBanner(job)}${conflictBanner(job)}` +
       `<div class="card"><div class="starts">${starts}</div></div>` +
       (andover ? `<div class="card"><div class="row"><span class="lbl">COLLECTION</span><button class="chip" data-a="coll">${esc(job.collection || '입력하세요')}</button><span class="lbl">STYLE</span>${styleChip(job)}</div></div>` : '') +
-      `${groups}<div class="row"><button class="chip" data-a="addGroup">＋ 묶음</button>${job.groups.length > 1 ? '<button class="chip" data-a="delGroup">묶음 삭제</button>' : ''}<button class="chip" data-a="reset">처음 구성으로</button></div>` +
+      `${groups}${M.leftOut(data, job).length ? `<div class="warn">케이스팩에서 뺀 판넬·와이드 ${M.leftOut(data, job).length}개: ${esc(M.leftOut(data, job).map(x => x.dsn + ' ' + x.color).join(', '))}<br><small>넣어야 하면 묶음을 눌러 추가하세요</small></div>` : ''}<div class="row"><button class="chip" data-a="addGroup">＋ 묶음</button>${job.groups.length > 1 ? '<button class="chip" data-a="delGroup">묶음 삭제</button>' : ''}<button class="chip" data-a="reset">처음 구성으로</button></div>` +
       `<div class="row between"><b>${total}카톤 · ${comma(yards)} YDS</b></div>${checkBox(chk)}` +
       `<button class="btn wide" data-a="labelCase" ${chk.errors.length ? 'disabled' : ''}>라벨 프린터 출력</button>` +
       `<button class="btn g wide" data-a="viewPacking" ${chk.errors.length ? 'disabled' : ''}>패킹리스트 보기</button>` +
@@ -1816,8 +1870,9 @@ details{margin:6px 0}
   const caseMarkPages = (job, cartons) => (job.brand === 'ANDOVER' ? L.andoverCasePages : L.rileyCasePages)(cartons, data.barcodes);
   // 본사에 보내는 서류 3가지. 쪽을 종류별로 두어 여러 작업을 한 파일로 합칠 수 있다
   const DOCS = [['pack', '패킹리스트'], ['mark', '카톤마크'], ['cpn', 'CP카톤넘버']];
-  const docFiles = (tag, parts) => DOCS.filter(([k]) => parts[k] && parts[k].length).map(([k, name]) => pdfFile(`${name} (${tag}).pdf`, Pdf.build(parts[k], data.barcodes)));
-  const caseParts = job => ({pack: casePacking(job).map(P.toPage), mark: caseMarkPages(job, M.caseCartons(data, job)),
+  const docFiles = (tag, parts) => DOCS.filter(([k]) => parts[k] && parts[k].length).map(([k, name]) => pdfFile(`${name} (${tag}).pdf`,
+    Pdf.build(k === 'pack' ? P.number(parts[k]).map(P.toPage) : parts[k], data.barcodes)));
+  const caseParts = job => ({pack: casePacking(job), mark: caseMarkPages(job, M.caseCartons(data, job)),
     cpn: (job.brand === 'ANDOVER' ? L.andoverCpnPages : L.rileyCpnPages)(M.caseCpn(job), data.barcodes)});
   function labelCase(job) {
     const R = M.ranges(job);
@@ -1893,6 +1948,7 @@ details{margin:6px 0}
   }
   // 패킹리스트를 화면에서 본다. 누르면 크게 (옆으로 밀어 보기)
   function packingView(sheets, back) {
+    P.number(sheets);
     modal('<h3>패킹리스트</h3><p class="lbl">누르면 크게 · 다시 누르면 화면에 맞춤</p><div class="sheets"></div><button class="btn off wide" data-m="x">닫기</button>', () => { close(); if (back) back(); });
     const area = $('#modal .sheets');
     $('#modal .box').classList.add('wide');
@@ -2013,7 +2069,7 @@ details{margin:6px 0}
     if (job.brand === 'ANDOVER' && !job.collection) { toast('COLLECTION 을 넣으세요'); return null; }
     return boxes;
   }
-  const dropParts = (job, boxes) => ({pack: dropPacking(job, boxes).map(P.toPage), mark: dropMarkPages(job, boxes)});
+  const dropParts = (job, boxes) => ({pack: dropPacking(job, boxes), mark: dropMarkPages(job, boxes)});
   // 작업 화면의 보내기도 오더 전체 (하나씩 보내지 않게)
   function backToAuto(job) {
     job.autoNo = true; job.printed = {}; delete job.sent;
@@ -2029,6 +2085,14 @@ details{margin:6px 0}
     let n = M.nextNumber(job);
     while (used.has(n)) n++;
     return n;
+  }
+  // 요약 한 줄: 어느 작업이 몇 번 ~ 몇 번, 몇 카톤, 몇 야드
+  function summaryRow(job) {
+    const nos = M.numbersOf(job).slice().sort((a, b) => a - b), h = headOf(job);
+    const boxes = job.type === 'cp' ? null : M.closedBoxes(job).map(b => M.boxInfo(job, b));
+    return {packing: h.packing, vendor: h.vendor, mark: h.mark, boxes: nos.length, nos: nos.length > 1 ? `${nos[0]} ~ ${nos[nos.length - 1]}` : String(nos[0] || ''),
+      qty: boxes ? boxes.reduce((s, x) => s + x.total, 0) : job.groups.reduce((s, x) => s + x.count * M.size(x) * job.len, 0),
+      unit: boxes && boxes[0] && boxes[0].unit === 'MTS' ? 'M' : 'Y'};
   }
   function sendButton() {
     const g = groupNow(), ready = g.items.filter(it => !blocker(jobs[it.id])).length;
@@ -2068,6 +2132,7 @@ details{margin:6px 0}
         const parts = job.type === 'cp' ? caseParts(job) : dropParts(job, M.closedBoxes(job));
         for (const [k] of DOCS) all[k].push(...(parts[k] || []));
       }
+      all.pack.unshift(...P.summarySheets({order: g.orders.join(', '), date: today()}, pick.map(({job}) => summaryRow(job))));
       const names = [...chosen].map(ch => M.CHANNEL[ch] || ch);
       const tag = `${g.orders.join(', ')} ${chosen.size === channels.length ? '전체' : names.join(', ')}`;
       const skipped = rows.length - pick.length;
