@@ -940,7 +940,9 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   const closedBoxes = job => job.boxes.filter(b => b.no && Object.keys(b.items).length && b.closed).sort((a, b) => a.no - b.no);
 
   function dropCartons(data, job, boxes) {
-    const t = titles(data, job.brand, job.ch);
+    let t = titles(data, job.brand, job.ch);
+    // STYLE MU(Makower 디자인)는 둘째 줄이 CONCORD FABRICS UK
+    if (job.brand === 'ANDOVER' && job.style === 'MU' && t.length > 1) t = [t[0], 'CONCORD FABRICS UK', ...t.slice(2)];
     return boxes.map(b => {
       const x = boxInfo(job, b);
       return job.brand === 'ANDOVER'
