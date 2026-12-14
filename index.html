@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-89c86eaa">
+<meta name="build" content="dr-4e8fed1b">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -964,7 +964,7 @@ details{margin:6px 0}
       groups = sizes.map(n => ({...blank(), items: list.slice(at, at += n).map(x => ({...x, style}))}));
     } else groups = splitSkus(it.cp, caseCap(it.brand, it.len)).map(n => ({...blank(), n}));
     const job = {id: it.id, type: 'cp', brand: it.brand, ch: it.ch, order: it.order, len: it.len, cp: it.cp, sets: it.sets,
-      po: it.po, collection: coll, style, source: doc ? 'buyer' : list.length ? 'orderlist' : 'manual',
+      po: it.po, collection: coll, style, source: doc ? (doc.po ? 'po' : 'buyer') : list.length ? 'orderlist' : 'manual',
       groups, start: 0, printed: {}, rev: 0};
     job.orig = signature(job);
     return job;
@@ -1411,7 +1411,16 @@ details{margin:6px 0}
         if (fresh.groups.length === job.groups.length) fresh.groups.forEach((g, i) => { g.count = job.groups[i].count; g.fixed = job.groups[i].fixed; });
         jobs[it.id] = {...fresh, start: job.start, autoNo: job.autoNo, printed: job.printed, rev: job.rev}; saveLocal();
       }
-      if (job) {                                        // 본사의 MAKOWER 지정(STYLE)을 따른다
+      // 본사가 구성을 바꿨으면(PO 정리대로·새 바이어 문서) 손대지도 뽑지도 않은 작업은 새 구성으로
+      if (job && jobs[it.id].type === 'cp' && it.brand === 'ANDOVER') {
+        const old = jobs[it.id], fresh = M.newCaseJob(d, it);
+        if (fresh.source !== 'manual' && old.source !== 'manual' && fresh.orig !== old.orig && !M.changed(old) && !Object.keys(old.printed || {}).length) {
+          jobs[it.id] = {...fresh, start: old.start, autoNo: old.autoNo, rev: old.rev};
+          if (old.state === 'done') jobs[it.id].state = 'work';
+          saveLocal();
+        }
+      }
+      if (job && jobs[it.id] === job) {                  // 본사의 MAKOWER 지정(STYLE)을 따른다
         const style = M.jobStyle(d, job, job.style === 'MU' && M.muSpec(d, job.brand, job.order) === false ? 'A' : job.style);
         if (style !== job.style) {
           job.restyle = Object.keys(job.printed || {}).length > 0 || (job.boxes || []).some(b => b.printed);
@@ -1812,7 +1821,7 @@ details{margin:6px 0}
   const skuText = (d, c) => d || c ? `${d || '?'} - ${c || '?'}` : '입력 필요';
   function viewCase() {
     const job = jobs[view.id], R = M.ranges(job), andover = job.brand === 'ANDOVER';
-    const tagText = M.changed(job) ? '현장 수정' : job.source === 'buyer' ? '바이어 구성' : job.source === 'orderlist' ? '오더리스트 순서' : '직접 입력';
+    const tagText = M.changed(job) ? '현장 수정' : job.source === 'po' ? 'PO 정리 (본사)' : job.source === 'buyer' ? '바이어 구성' : job.source === 'orderlist' ? '오더리스트 순서' : '직접 입력';
     const others = Object.values(jobs);
     const chk = M.checkCase(job, others);
     chk.errors.push(...clashes(job));
