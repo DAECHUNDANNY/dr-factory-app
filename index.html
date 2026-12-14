@@ -38,6 +38,7 @@ h4{margin:14px 0 6px;font-size:15px}
 .boxbar b{overflow:hidden;text-overflow:ellipsis}
 .totals{padding:4px 8px;overflow-x:auto}.totals table{width:100%;margin:0}.totals th,.totals td{border:0;border-bottom:1px solid #e5e7ee;padding:6px 6px;text-align:right;white-space:nowrap}
 .totals th:first-child,.totals td:first-child{text-align:left;white-space:normal}.totals th{font-size:12px;color:#667;background:none}
+.totals tr.size td{color:#556;font-size:13px}.totals tr.size td:first-child{padding-left:20px}
 .totals tr.main td{font-weight:700}.totals tr.sum td{border-bottom:0;font-weight:700;background:#f3f5f9;color:#14213d}
 .datesum{font-size:13px;color:#445;margin:-2px 0 6px}.datesum b{color:#14213d}
 #printArea{display:none}
@@ -746,17 +747,26 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     ? 'intent://' + href.replace(/^https?:\/\//, '').replace(/#.*$/, '') + '#Intent;scheme=' + href.split(':')[0] + ';package=com.android.chrome;end'
     : href.replace(/^http/, 'googlechrome');
 
-  // 선적건별 합계 (본선적 DR 포함, 본사가 오더리스트에서 계산). list: 오더 묶음들
+  // 선적건별 합계 (본사가 오더리스트에서 계산). 본선적 DR 은 쓰지 않고, EA·스택은 케이스팩에만. list: 오더 묶음들
   function shipTotals(data, list) {
     const rows = new Map();
-    for (const g of list) for (const b of uniq(g.orders.map(baseOrder))) for (const [ch, kind, yds, mts, ea, stacks] of (data.totals || {})[g.brand + '|' + b] || []) {
-      const r = rows.get(ch + '|' + kind) || {ch, kind, yds: 0, mts: 0, ea: 0, stacks: 0,
-        name: (ch === 'MAIN' ? '본선적' : CHANNEL[ch] || ch) + (kind === 'CP' ? ' · 케이스팩' : ch === 'MAIN' || ch === 'ADV' ? ' DR' : ' · 드롭십 DR')};
-      r.yds += yds; r.mts += mts; r.ea += ea; r.stacks += stacks;
+    const add = (r, yds, mts, ea, stacks) => { r.yds += yds; r.mts += mts; r.ea += ea; r.stacks += stacks; };
+    for (const g of list) for (const b of uniq(g.orders.map(baseOrder))) for (const [ch, kind, yds, mts, ea, stacks, size] of (data.totals || {})[g.brand + '|' + b] || []) {
+      if (ch === 'MAIN' && kind === 'DR') continue;
+      const r = rows.get(ch + '|' + kind) || {ch, kind, yds: 0, mts: 0, ea: 0, stacks: 0, sizes: new Map(),
+        name: (ch === 'MAIN' ? '본선적' : CHANNEL[ch] || ch) + (kind === 'CP' ? ' · 케이스팩' : ch === 'ADV' ? ' DR' : ' · 드롭십 DR')};
+      const n = kind === 'CP' ? [ea, stacks] : [0, 0];
+      add(r, yds, mts, ...n);
+      if (size) {                                         // 필장(10Y·15Y)별 줄
+        const s = r.sizes.get(size) || {size, yds: 0, mts: 0, ea: 0, stacks: 0};
+        add(s, yds, mts, ...n);
+        r.sizes.set(size, s);
+      }
       rows.set(ch + '|' + kind, r);
     }
     const rank = r => (r.ch === 'MAIN' ? '0' : r.ch === 'ADV' ? '1' : '2' + r.ch) + (r.kind === 'DR' ? '0' : '1');
-    return [...rows.values()].sort((a, b) => rank(a).localeCompare(rank(b)));
+    return [...rows.values()].sort((a, b) => rank(a).localeCompare(rank(b)))
+      .map(r => ({...r, sizes: [...r.sizes.values()].sort((a, b) => parseInt(a.size) - parseInt(b.size))}));
   }
 
   function orderGroups(list) {
@@ -1139,8 +1149,9 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   let data = null, items = [], jobs = LS.get('dr_jobs', {}), cfg = LS.get('dr_settings', {url: DEFAULT_URL, code: ''});
   let view = {name: 'home'}, stateTab = '', brand = LS.get('dr_brand', ''), query = '', server = {}, sel = null, takeAll = LS.get('dr_takeall', true);
 
-  // 진동 (안드로이드). 누름 = 짧게, 담기 = 조금 길게, 저장·완료 = 두 번, 안 되는 것 = 세 번. 아이폰은 지원하지 않는다
-  const BUZZ = {tap: 12, put: 25, ok: [30, 60, 60], no: [70, 50, 70, 50, 70]};
+  // 진동 (안드로이드, 아이폰은 지원하지 않는다). 손의 느낌만으로 결과를 알 수 있는 때에만 울린다 - 화면 이동·탭·창 열고 닫기는 조용히.
+  // key 숫자판 · put 담김 · off 빠짐 · ok 마감·저장·완료 · warn 확인이 필요 · no 안 되는 것 (15ms 보다 짧으면 못 느끼는 기기가 있다)
+  const BUZZ = {key: 15, put: 35, off: [20, 60, 20], ok: [30, 70, 80], warn: [80, 60, 80], no: [50, 50, 50, 50, 50]};
   function buzz(kind) { try { if (navigator.vibrate && LS.get('dr_vibe', true)) navigator.vibrate(BUZZ[kind]); } catch (_) { /* 지원하지 않으면 조용히 */ } }
   // kind: 없으면 '안 되는 것' 알림, 'ok' 는 성공, 'info' 는 진동 없음
   function toast(msg, kind) { if (kind !== 'info') buzz(kind || 'no'); const t = $('#toast'); t.textContent = msg; t.className = 'on'; clearTimeout(t._h); t._h = setTimeout(() => t.className = '', 3200); }
@@ -1223,7 +1234,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
         summary: `${M.BRAND[job.brand]} ${job.order} ${M.CHANNEL[job.ch] || job.ch} ${job.type === 'cp' ? '케이스팩 ' + job.len + 'Y' : '드롭십'} · ${job.state === 'done' ? DONE : '작업 중'}`});
       if (r.ok) { job.rev = r.rev; job.conflict = null; if (job.updated === stamp) job.dirty = false; saveLocal(); }
       else if (r.conflict) { job.conflict = {rev: r.rev, at: r.at}; saveLocal(); render(); }
-      else toast(r.error);
+      else toast(r.error, 'info');
     } catch (_) { /* 연결되면 다음 저장 때 다시 올린다 */ }
     finally { delete pushing[job.id]; }
     const s = $('#sync'); if (s && view.id === job.id) s.textContent = syncText(job);
@@ -1253,6 +1264,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
       .map(k => `<button data-m="${k}">${k}</button>`).join('')}</div>${(extra || []).map((e, i) => `<button class="btn g wide" data-m="e${i}">${esc(e[0])}</button>`).join('')}<button class="btn off wide" data-m="x">취소</button>`, press);
     const press = m => {
       if (m === 'x') return close();
+      if (m[0] !== 'e') buzz('key');                     // 확인 뒤의 결과 진동이 있으면 그것이 이긴다
       if (m === '확인') { close(); return done(v ? +v : 0); }
       if (m[0] === 'e') { close(); return extra[+m.slice(1)][1](); }
       if (m === '지움') v = v.slice(0, -1);
@@ -1377,8 +1389,9 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
       const main = key[0] === '0', date = key.slice(1), items = [].concat(...rows.map(r => r.g.items)), done = doneCount(items);
       rows.sort((a, b) => (a.s.date || '9').localeCompare(b.s.date || '9') || a.g.orders[0].localeCompare(b.g.orders[0]));
       const head = main ? `<b>${md(date)} 본선적</b>${dday(date, done === items.length)}` : '<b>본선적이 없는 오더</b>';
-      const t = sumOf(M.shipTotals(data, rows.map(r => r.g))), stacks = M.shipTotals(data, rows.map(r => r.g)).reduce((s, r) => s + r.stacks, 0);
-      const sums = t.ea ? `<div class="datesum">총 <b>${amount(t)}</b> · <b>${comma(t.ea)}</b> EA · <b>${comma(stacks)}</b> 스택</div>` : '';
+      const t = sumOf(M.shipTotals(data, rows.map(r => r.g)));
+      const cp = t.ea ? ` · 케이스팩 <b>${comma(t.ea)}</b> EA · <b>${comma(t.stacks)}</b> 스택` : '';
+      const sums = t.yds || t.mts ? `<div class="datesum">총 <b>${amount(t)}</b>${cp}</div>` : '';
       return `<section><div class="datehead">${head}<span class="lbl">작업 ${done}/${items.length} 완료</span></div>${sums}${progress(done, items.length)}${rows.map(r => orderCard(r.g)).join('')}</section>`;
     }).join('') || '<p class="lbl">해당하는 오더가 없습니다.</p>';
   }
@@ -1399,14 +1412,16 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     return `<b>${s.main ? '본선적' : '출고'} ${md(s.date)}${more}</b>${dday(s.date, done)}`;
   }
   const amount = r => [r.yds ? comma(r.yds) + 'Y' : '', r.mts ? comma(r.mts) + 'M' : ''].filter(Boolean).join(' + ') || '-';
-  const sumOf = rows => rows.reduce((t, r) => ({yds: t.yds + r.yds, mts: t.mts + r.mts, ea: t.ea + r.ea}), {yds: 0, mts: 0, ea: 0});
+  const sumOf = rows => rows.reduce((t, r) => ({yds: t.yds + r.yds, mts: t.mts + r.mts, ea: t.ea + r.ea, stacks: t.stacks + r.stacks}), {yds: 0, mts: 0, ea: 0, stacks: 0});
+  const count = n => n ? comma(n) : '';                  // EA·스택은 케이스팩에만 있다
   function totalsTable(g) {
     const rows = M.shipTotals(data, [g]);
     if (!rows.length) return '';
     const t = sumOf(rows);
     return `<div class="card totals"><table><tr><th>선적건</th><th>총 오더 야드</th><th>EA</th><th>스택</th></tr>` +
-      rows.map(r => `<tr class="${r.ch === 'MAIN' ? 'main' : ''}"><td>${esc(r.name)}</td><td>${amount(r)}</td><td>${comma(r.ea)}</td><td>${comma(r.stacks)}</td></tr>`).join('') +
-      `<tr class="sum"><td>합계</td><td>${amount(t)}</td><td>${comma(t.ea)}</td><td>-</td></tr></table></div>`;
+      rows.map(r => `<tr class="${r.ch === 'MAIN' ? 'main' : ''}"><td>${esc(r.name)}</td><td>${amount(r)}</td><td>${count(r.ea)}</td><td>${count(r.stacks)}</td></tr>` +
+        r.sizes.map(s => `<tr class="size"><td>${esc(s.size)}${r.kind === 'CP' ? ' CP' : ''}</td><td>${amount(s)}</td><td>${count(s.ea)}</td><td>${count(s.stacks)}</td></tr>`).join('')).join('') +
+      `<tr class="sum"><td>합계</td><td>${amount(t)}</td><td>${count(t.ea)}</td><td>${count(t.stacks)}</td></tr></table></div>`;
   }
   const qtyText = it => it.type === 'cp' ? `${it.cp} · ${it.sets}세트` : `${it.skus.length}품목 · ${comma(it.skus.reduce((s, k) => s + k.rolls, 0))}롤`;
   function viewOrder() {
@@ -1457,7 +1472,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   function viewSettings() {
     return bar('설정', '', true) + `<main><div class="card"><label>주소 (Apps Script 웹 앱 URL)<input id="url" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>` +
       `<label>받기 코드<input id="code" value="${esc(cfg.code)}" autocapitalize="characters"></label><button class="btn wide" data-a="saveCfg">저장하고 자료 받기</button></div>` +
-      (navigator.vibrate ? `<div class="card"><label class="pick"><input type="checkbox" id="vibe" ${LS.get('dr_vibe', true) ? 'checked' : ''}> 누를 때 진동</label></div>` : '') +
+      (navigator.vibrate ? `<div class="card"><label class="pick"><input type="checkbox" id="vibe" ${LS.get('dr_vibe', true) ? 'checked' : ''}> 작업 진동 (담기·빼기·마감·경고)</label></div>` : '') +
       `<div class="card"><b>파일로 불러오기</b><p class="lbl">본사 프로그램의 [파일로 저장] 자료(dr_data.json)</p><input type="file" id="file" accept=".json,application/json"></div>` +
       `<p class="lbl">${data ? '현재 자료 ' + esc(data.made) : '자료 없음'}</p></main>`;
   }
@@ -1807,8 +1822,8 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     }),
     detail: (d, job) => detail(job, +d.g),
     addGroup: (d, job) => { job.groups.push({items: [], n: 0, count: job.sets, fixed: 0, dsnFrom: '', dsnTo: '', colorFrom: '', colorTo: ''}); save(job); render(); },
-    delGroup: (d, job) => choose('어느 묶음을 지울까요?', job.groups.map((g, i) => [`묶음 ${M.letter(i)} (${M.size(g)})`, () => { job.groups.splice(i, 1); save(job); render(); }])),
-    reset: (d, job) => choose('구성·카톤 수를 처음대로 돌릴까요?', [['처음대로', () => {
+    delGroup: (d, job) => confirmWarn('어느 묶음을 지울까요?', job.groups.map((g, i) => [`묶음 ${M.letter(i)} (${M.size(g)})`, () => { job.groups.splice(i, 1); save(job); render(); }])),
+    reset: (d, job) => confirmWarn('구성·카톤 수를 처음대로 돌릴까요?', [['처음대로', () => {
       const fresh = M.newCaseJob(data, items.find(x => x.id === job.id));
       jobs[job.id] = {...fresh, start: job.start, rev: job.rev}; save(jobs[job.id]); render();
     }]]),
@@ -1819,7 +1834,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     box: d => { sel = d.id; render(); },
     addBox: (d, job) => {
       const first = !job.boxes.some(b => b.no);
-      const make = no => { if (no && job.boxes.some(b => b.no === no)) return toast(no + ' 번호가 이미 있습니다'); sel = M.addBox(job, no).id; save(job); render(); };
+      const make = no => { if (no && job.boxes.some(b => b.no === no)) return toast(no + ' 번호가 이미 있습니다'); sel = M.addBox(job, no).id; buzz('put'); save(job); render(); };
       keypad(first ? '첫 박스 번호' : '새 박스 번호', first ? '' : M.nextNumber(job), make, [['번호는 나중에', () => make(null)]]);
     },
     put: (d, job) => {
@@ -1827,30 +1842,30 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
       if (!box) return toast('박스를 먼저 만드세요 (＋ 새 박스)');
       if (box.closed) return toast('마감한 박스입니다. [다시 열기] 후 담으세요');
       const mine = box.items[d.k] || 0;                        // 눌러 둔 것을 다시 누르면 이 박스에서 뺀다
-      if (mine) { M.put(box, d.k, -mine); save(job); return render(); }
+      if (mine) { M.put(box, d.k, -mine); buzz('off'); save(job); return render(); }
       const left = M.remaining(job).get(d.k);
-      if (left <= 0) return choose('오더 수량을 다 담았습니다. 더 담을까요?', [['1롤 더 담기', () => { M.put(box, d.k, 1); save(job); render(); }]]);
-      M.put(box, d.k, takeAll ? left : 1); save(job); render();
+      if (left <= 0) return confirmWarn('오더 수량을 다 담았습니다. 더 담을까요?', [['1롤 더 담기', () => { M.put(box, d.k, 1); added(job); }]]);
+      M.put(box, d.k, takeAll ? left : 1); added(job);
     },
     plus: (d, job) => {
       const b = job.boxes.find(x => x.id === sel);
       if (b.closed) return toast('마감한 박스입니다. [다시 열기] 후 담으세요');
-      const add = () => { M.put(b, d.k, 1); save(job); render(); };
-      if (M.remaining(job).get(d.k) <= 0) return choose('오더 수량을 다 담았습니다. 더 담을까요?', [['1롤 더 담기', add]]);
+      const add = () => { M.put(b, d.k, 1); added(job); };
+      if (M.remaining(job).get(d.k) <= 0) return confirmWarn('오더 수량을 다 담았습니다. 더 담을까요?', [['1롤 더 담기', add]]);
       add();
     },
-    minus: (d, job) => { const b = job.boxes.find(x => x.id === sel); M.put(b, d.k, -1); save(job); render(); },
+    minus: (d, job) => { const b = job.boxes.find(x => x.id === sel); M.put(b, d.k, -1); buzz('off'); save(job); render(); },
     move: (d, job) => {
       const from = job.boxes.find(x => x.id === sel);
       const targets = job.boxes.filter(b => b !== from);
       if (!targets.length) return toast('옮길 다른 박스가 없습니다');
-      choose('어느 박스로 옮길까요?', targets.map(b => [String(b.no || '박스 ' + b.name), () => { const n = from.items[d.k]; M.put(b, d.k, n); M.put(from, d.k, -n); save(job); render(); }]));
+      choose('어느 박스로 옮길까요?', targets.map(b => [String(b.no || '박스 ' + b.name), () => { const n = from.items[d.k]; M.put(b, d.k, n); M.put(from, d.k, -n); buzz('put'); save(job); render(); }]));
     },
     closeBox: (d, job) => {
       const b = job.boxes.find(x => x.id === sel);
-      if (b.closed) { b.closed = false; b.printed = false; save(job); return render(); }
+      if (b.closed) { b.closed = false; b.printed = false; buzz('off'); save(job); return render(); }
       if (!Object.keys(b.items).length) return toast('빈 박스입니다');
-      const done = () => { b.closed = true; save(job); sel = null; render(); };
+      const done = () => { b.closed = true; buzz('ok'); save(job); sel = null; render(); };
       if (b.no) return done();
       keypad(`박스 ${b.name} 번호`, job.boxes.some(x => x.no) ? M.nextNumber(job) : '', v => {
         if (!v) return;
@@ -1863,15 +1878,15 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
       keypad('박스 번호', b.no || '', v => {
         if (!v) return;
         if (M.setNumber(job, b, v)) { save(job); return render(); }
-        choose(v + ' 번호가 이미 있습니다', [['서로 맞바꾸기', () => { M.setNumber(job, b, v, 'swap'); save(job); render(); }],
-          ['한 박스로 합치기', () => { sel = M.setNumber(job, b, v, 'merge').id; save(job); render(); }]]);
+        confirmWarn(v + ' 번호가 이미 있습니다', [['서로 맞바꾸기', () => { M.setNumber(job, b, v, 'swap'); buzz('put'); save(job); render(); }],
+          ['한 박스로 합치기', () => { sel = M.setNumber(job, b, v, 'merge').id; buzz('put'); save(job); render(); }]]);
       });
     },
     delBox: (d, job) => {
       const i = job.boxes.findIndex(x => x.id === sel);
-      const go = () => { job.boxes.splice(i, 1); sel = null; save(job); render(); };
+      const go = () => { job.boxes.splice(i, 1); sel = null; buzz('off'); save(job); render(); };
       if (!Object.keys(job.boxes[i].items).length) return go();
-      choose('담은 것이 있는 박스입니다. 지울까요?', [['지우기', go]]);
+      confirmWarn('담은 것이 있는 박스입니다. 지울까요?', [['지우기', go]]);
     },
     sendDrop: (d, job) => {
       const boxes = dropBoxes(job);
@@ -1880,9 +1895,15 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     labelDrop: (d, job) => labelDrop(job)
   };
 
+  // 담은 뒤: 오더 수량이 다 찼으면 알려 준다 (진동만으로 알리지 않고 글도 함께)
+  function added(job) {
+    const full = [...M.remaining(job).values()].every(v => v <= 0);
+    save(job); render();
+    if (full) toast('오더 수량을 모두 담았습니다', 'ok'); else buzz('put');
+  }
+  function confirmWarn(title, options) { buzz('warn'); choose(title, options); }
+
   document.addEventListener('click', e => {
-    const hit = e.target.closest('button, label.pick');
-    if (hit && !hit.disabled) buzz(hit.dataset.a === 'put' || hit.dataset.a === 'minus' ? 'put' : 'tap');
     const m = e.target.closest('#modal [data-m]');
     if (m) { if (modalDo) modalDo(m.dataset.m); return; }
     const el = e.target.closest('[data-a]');
