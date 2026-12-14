@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-5969827c">
+<meta name="build" content="dr-40f14501">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -780,7 +780,13 @@ details{margin:6px 0}
     const used = new Set();
     for (const it of list) if (locked(jobs[it.id])) numbersOf(jobs[it.id]).forEach(n => used.add(n));
     const rank = it => [it.ch === 'MAIN' ? 0 : 1, it.ch, it.order, it.type === 'cp' ? 0 : 1, String(it.len || 0).padStart(3, '0'), it.cp || ''].join('|');
-    const last = {main: null, drop: null}, out = {};
+    const last = {main: null, drop: null}, base = {}, out = {};
+    for (const it of list) {                                  // 작업자가 정한 번호대가 있으면 그 뒤를 잇는다
+      if (!locked(jobs[it.id])) continue;
+      const band = it.ch === 'MAIN' ? 'main' : 'drop', low = Math.min(...numbersOf(jobs[it.id]));
+      const from = Math.floor((low - 1) / 100) * 100 + 1;
+      if (!base[band] || from < base[band]) base[band] = from;
+    }
     for (const it of list.slice().sort((a, b) => rank(a).localeCompare(rank(b), 'en', {numeric: true}))) {
       const have = jobs[it.id];
       if (locked(have)) continue;
@@ -797,8 +803,9 @@ details{margin:6px 0}
       }
       if (!span.length) continue;
       const prev = last[band];
-      let start = !prev ? START[it.brand][band]
-        : prev.ch === it.ch && prev.order === it.order && prev.type === it.type && prev.len === it.len ? next1(prev.end + 3) : next01(prev.end + 1);
+      // 2025~2026 SR 대조: 드롭십은 같은 거래처 안에서 다음 x1, 본선적은 오더가 바뀌면 x01 (라일리의 10Y→15Y 는 x1)
+      const near = prev && prev.ch === it.ch && (band === 'drop' || (prev.order === it.order && (it.brand === 'RILEY' || prev.len === it.len)));
+      let start = !prev ? base[band] || START[it.brand][band] : near ? next1(prev.end + 1) : next01(prev.end + 1);
       for (let hit; (hit = span.map(n => start + n).filter(n => used.has(n)).pop()) !== undefined;) start = next01(hit + 1);
       span.forEach(n => used.add(start + n));
       last[band] = {end: start + span[span.length - 1], ch: it.ch, order: it.order, type: it.type, len: it.len};
