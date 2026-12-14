@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-305e69b6">
+<meta name="build" content="dr-5969827c">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -759,6 +759,73 @@ details{margin:6px 0}
     (it.type === 'cp' ? c.kind === 'CP' && c.len === it.len && c.dsn === it.cp : c.kind === 'DR'));
   const changeText = c => (c.kind === 'CP' ? `${c.len}Y ${c.dsn}: ${c.old} → ${c.new}세트` : `${c.dsn} ${c.color}: ${c.old} → ${c.new}${c.unit === 'MTS' ? 'M' : 'Y'}`) +
     (!c.new ? ' (취소)' : !c.old ? ' (추가)' : c.new > c.old ? ' (증가)' : ' (감소)');
+  // ---------------------------------------------------------------- 카톤번호 자동 부여
+  // SR 패킹리스트(2025~2026)에서 가장 많이 쓴 시작 번호. 같은 선적(브랜드 + 본선적 날짜) 안에서는 절대 겹치지 않게 한다.
+  const START = {ANDOVER: {main: 7001, drop: 4001}, RILEY: {main: 8001, drop: 5001}};
+  const next01 = n => n + ((101 - (n % 100)) % 100);        // n 이상에서 끝 두 자리 01
+  const next1 = n => n + ((11 - (n % 10)) % 10);            // n 이상에서 끝자리 1
+  const shipKey = (data, g) => g.brand + '|' + (shipInfo(data, g).date || g.key);
+  function numbersOf(job) {
+    if (!job) return [];
+    if (job.type === 'dr') return job.boxes.map(b => b.no).filter(Boolean);
+    const out = [];
+    ranges(job).forEach(r => { if (r.start !== null) for (let n = r.start; n <= r.end; n++) out.push(n); });
+    return out;
+  }
+  // 번호를 그대로 둘 작업: 손으로 정했거나, 라벨을 뽑았거나, 본사에 보냈거나, 완료한 것
+  const locked = job => !!job && numbersOf(job).length > 0 && (!job.autoNo || !!job.sent || job.state === 'done' ||
+    Object.keys(job.printed || {}).length > 0 || (job.boxes || []).some(b => b.printed));
+  // list: 같은 선적의 품목. -> {작업ID: 첫 번호} (그대로 둘 작업은 빼고, 그 번호는 피해서 준다)
+  function planNumbers(data, list, jobs) {
+    const used = new Set();
+    for (const it of list) if (locked(jobs[it.id])) numbersOf(jobs[it.id]).forEach(n => used.add(n));
+    const rank = it => [it.ch === 'MAIN' ? 0 : 1, it.ch, it.order, it.type === 'cp' ? 0 : 1, String(it.len || 0).padStart(3, '0'), it.cp || ''].join('|');
+    const last = {main: null, drop: null}, out = {};
+    for (const it of list.slice().sort((a, b) => rank(a).localeCompare(rank(b), 'en', {numeric: true}))) {
+      const have = jobs[it.id];
+      if (locked(have)) continue;
+      const band = it.ch === 'MAIN' ? 'main' : 'drop';
+      let span;                                               // 이 작업이 차지하는 번호 (첫 번호 = 0)
+      if (it.type === 'cp') {
+        const job = {...(have || newCaseJob(data, it)), start: 100001};
+        job.groups = job.groups.map(g => ({...g, fixed: 0}));
+        span = numbersOf(job).map(n => n - 100001);
+      } else {
+        let job = have;
+        if (!job || !job.boxes.length) { job = newDropJob(data, it); autoPack(job); }
+        span = job.boxes.map((_, i) => i);
+      }
+      if (!span.length) continue;
+      const prev = last[band];
+      let start = !prev ? START[it.brand][band]
+        : prev.ch === it.ch && prev.order === it.order && prev.type === it.type && prev.len === it.len ? next1(prev.end + 3) : next01(prev.end + 1);
+      for (let hit; (hit = span.map(n => start + n).filter(n => used.has(n)).pop()) !== undefined;) start = next01(hit + 1);
+      span.forEach(n => used.add(start + n));
+      last[band] = {end: start + span[span.length - 1], ch: it.ch, order: it.order, type: it.type, len: it.len};
+      out[it.id] = start;
+    }
+    return out;
+  }
+  // 계획한 번호를 작업에 넣는다. 바뀌었으면 true
+  function applyNumber(job, start) {
+    if (locked(job)) return false;
+    const before = JSON.stringify(numbersOf(job));
+    job.autoNo = true; job.start = start;
+    if (job.type === 'dr') job.boxes.forEach((b, i) => { b.no = start + i; });
+    else job.groups.forEach(g => { g.fixed = 0; });
+    return JSON.stringify(numbersOf(job)) !== before;
+  }
+  // 같은 선적의 다른 작업과 겹치는 번호
+  function overlaps(job, others) {
+    const mine = new Set(numbersOf(job)), out = [];
+    for (const o of others) {
+      if (!o || o.id === job.id) continue;
+      const hit = numbersOf(o).filter(n => mine.has(n));
+      if (hit.length) out.push(`카톤번호 ${hit[0]}${hit.length > 1 ? ' 외 ' + (hit.length - 1) + '개' : ''}: ${o.order} ${CHANNEL[o.ch] || o.ch} ${o.type === 'cp' ? o.len + 'Y CP' : '드롭십'} 과 겹칩니다`);
+    }
+    return out;
+  }
+
   const shortName = c => { const i = c.toUpperCase().indexOf(' BY '); return (i >= 0 ? c.slice(0, i) : c).trim(); };
   const titles = (data, brand, ch) => (data.titles[brand] || {})[ch] ||
     (brand === 'ANDOVER' ? ['ANDOVER FABRICS INC'] : [CHANNEL[ch] || ch, 'Riley Blake Designs']);
@@ -952,12 +1019,6 @@ details{margin:6px 0}
     if (total && have !== +total[1]) warnings.push(`SKU 합 ${have}개 (CP 이름은 ${total[1]}개) - 구성을 확인하세요`);
     const used = new Set();
     r.forEach(x => { if (x.start !== null) for (let n = x.start; n <= x.end; n++) { if (used.has(n)) errors.push(`카톤번호 ${n} 이 묶음끼리 겹칩니다`); used.add(n); } });
-    for (const o of others || []) {
-      if (o.id === job.id || o.type !== 'cp' || o.brand !== job.brand) continue;
-      const hit = [];
-      ranges(o).forEach(x => { if (x.start !== null) for (let n = x.start; n <= x.end; n++) if (used.has(n)) hit.push(n); });
-      if (hit.length) warnings.push(`${o.order} ${o.len}Y ${o.cp} 와 번호 ${hit[0]}~${hit[hit.length - 1]} 이 겹칩니다`);
-    }
     return {errors: uniq(errors), warnings};
   }
 
@@ -1113,7 +1174,7 @@ details{margin:6px 0}
     return out;
   }
 
-  return {CHANNEL, BRAND, items, shipTotals, styleOf, needsChrome, chromeUrl, orderGroups, shipInfo, kindOf, KINDS, muSpec, jobStyle, changesFor, changeText, packingHead, boxCap, autoPack, setStart, overBoxes, collection, shortName, titles, dropLine, splitSkus, newCaseJob, skuList, options, reslice, ends, size, changed, ranges, caseCartons,
+  return {CHANNEL, BRAND, items, shipTotals, styleOf, needsChrome, chromeUrl, orderGroups, shipInfo, kindOf, KINDS, muSpec, jobStyle, shipKey, numbersOf, locked, planNumbers, applyNumber, overlaps, changesFor, changeText, packingHead, boxCap, autoPack, setStart, overBoxes, collection, shortName, titles, dropLine, splitSkus, newCaseJob, skuList, options, reslice, ends, size, changed, ranges, caseCartons,
     caseCpn, checkCase, newDropJob, refreshDrop, packedMap, remaining, addBox, put, boxInfo, setNumber, nextNumber, checkDrop,
     closedBoxes, dropCartons, packRows, letter, design};
 });
@@ -1321,7 +1382,23 @@ details{margin:6px 0}
   const pushTimers = {}, pushing = {};
   const later = job => { clearTimeout(pushTimers[job.id]); pushTimers[job.id] = setTimeout(() => push(job), 4000); };
   // keep: 완료 상태를 그대로 두는 저장 (라벨 출력·완료 처리). 그 밖의 수정은 다시 '작업 중'이 된다
+  // 같은 선적(브랜드 + 본선적 날짜)의 작업들
+  function shipmentItems(id) {
+    const g = groups.find(x => x.items.some(it => it.id === id));
+    if (!g) return [];
+    const key = M.shipKey(data, g);
+    return [].concat(...groups.filter(x => M.shipKey(data, x) === key).map(x => x.items));
+  }
+  // 열어 본 작업의 자동 번호를 맞춘다. 손으로 정했거나 출력·전송·완료한 번호는 그대로
+  function renumber(id) {
+    const list = shipmentItems(id), plan = M.planNumbers(data, list, jobs);
+    let changed = false;
+    for (const it of list) if (jobs[it.id] && plan[it.id] && M.applyNumber(jobs[it.id], plan[it.id])) changed = true;
+    if (changed) saveLocal();
+  }
+  const clashes = job => M.overlaps(job, shipmentItems(job.id).map(it => jobs[it.id]));
   function save(job, keep) {
+    renumber(job.id);
     if (!keep) {
       if (job.state === 'done') toast('수정해서 작업 중으로 바뀌었습니다', 'info');
       job.state = 'work';
@@ -1398,19 +1475,17 @@ details{margin:6px 0}
     app.innerHTML = bar('카톤마크 예상 미리보기', info.title) + '<main><div class="warn">카톤 번호와 박스 구성은 <b>예상</b>입니다. 공장에서 번호·구성을 바꾸면 달라집니다.</div></main>';
     app.querySelector('header button[data-a="update"]').parentNode.querySelectorAll('button').forEach(b => b.remove());
     const main = app.querySelector('main');
-    let number = 9001;
     for (const g of groups) for (const it of g.items) {
       const job = it.type === 'cp' ? M.newCaseJob(data, it) : M.newDropJob(data, it);
       jobs[it.id] = job;
+      if (job.type === 'dr') M.autoPack(job);
+      renumber(it.id);
       let sheets, pages;
       if (job.type === 'cp') {
-        job.start = number;
         const cartons = M.caseCartons(data, job);
-        number += cartons.length;
         sheets = casePacking(job);
         pages = caseMarkPages(job, job.groups.map((_, i) => cartons.find(c => c.gi === i)).filter(Boolean));
       } else {
-        M.autoPack(job); M.setStart(job, number); number += job.boxes.length;
         sheets = dropPacking(job, job.boxes);
         pages = dropMarkPages(job, job.boxes);
       }
@@ -1644,6 +1719,7 @@ details{margin:6px 0}
     if (!job) return '아직 작업 전';
     const c = job.type === 'cp' ? M.checkCase(job, Object.values(jobs)) : M.checkDrop(job);
     if (c.errors.length) return c.errors[0];
+    if (clashes(job).length) return clashes(job)[0];
     if (job.type === 'dr') {
       const filled = job.boxes.filter(b => Object.keys(b.items).length);
       if (!filled.length) return '담은 박스가 없습니다';
@@ -1668,7 +1744,8 @@ details{margin:6px 0}
     const tagText = M.changed(job) ? '현장 수정' : job.source === 'buyer' ? '바이어 구성' : job.source === 'orderlist' ? '오더리스트 순서' : '직접 입력';
     const others = Object.values(jobs);
     const chk = M.checkCase(job, others);
-    const starts = job.groups.map((g, i) => `<div class="start"><span class="lbl">${M.letter(i)} 시작 번호</span><button class="field big ${!i || g.fixed ? '' : 'auto'}" data-a="first" data-g="${i}">${R[i].start == null ? (i ? '' : '입력') : R[i].start}</button><small class="lbl">${R[i].start == null ? '&nbsp;' : '~ ' + R[i].end}</small></div>`).join('');
+    chk.errors.push(...clashes(job));
+    const starts = job.groups.map((g, i) => `<div class="start"><span class="lbl">${M.letter(i)} 시작 번호${!i ? (job.autoNo ? ' · 자동' : ' · 직접') : ''}</span><button class="field big ${!i || g.fixed ? '' : 'auto'}" data-a="first" data-g="${i}">${R[i].start == null ? (i ? '' : '입력') : R[i].start}</button><small class="lbl">${R[i].start == null ? '&nbsp;' : '~ ' + R[i].end}</small></div>`).join('');
     const groups = job.groups.map((g, i) => {
       const n = M.size(g), e = M.ends(g);
       const summary = `<button class="summary" data-a="detail" data-g="${i}"><span><em>첫</em><b>${esc(skuText(e.dsnFrom, e.colorFrom))}</b></span><span><em>끝</em><b>${esc(skuText(e.dsnTo, e.colorTo))}</b></span><small>눌러서 디자인-컬러 ${g.items.length ? n + '개 보기·수정' : '입력'}</small></button>`;
@@ -1691,6 +1768,7 @@ details{margin:6px 0}
 
   function caseReady(job) {
     const c = M.checkCase(job, []);
+    c.errors.push(...clashes(job));
     if (c.errors.length) { toast(c.errors[0]); return false; }
     if (job.brand === 'ANDOVER' && !job.collection) { toast('COLLECTION 을 넣으세요'); return false; }
     if (!data.barcodes[job.cp]) { toast(job.cp + ' 바코드가 없습니다. 본사에 올려 달라고 하세요'); return false; }
@@ -1861,26 +1939,14 @@ details{margin:6px 0}
     const filled = job.boxes.filter(b => Object.keys(b.items).length);
     const nos = filled.map(b => b.no).filter(Boolean);
     const span = nos.length ? `카톤 ${Math.min(...nos)} ~ ${Math.max(...nos)}` : '번호를 누르면 이어서 붙습니다';
-    return `<div class="card on dstart"><div class="row between"><div class="start"><span class="lbl">첫 카톤 번호</span><button class="field big" data-a="dstart">${job.start || '입력'}</button></div>` +
+    return `<div class="card on dstart"><div class="row between"><div class="start"><span class="lbl">첫 카톤 번호${job.autoNo ? ' · 자동' : ' · 직접'}</span><button class="field big" data-a="dstart">${job.start || '입력'}</button></div>` +
       `<div class="grow"><b>${filled.length}박스 · ${comma(filled.reduce((s, b) => s + M.boxInfo(job, b).pcs, 0))}롤</b><small class="lbl">${span}</small></div></div>` +
       (left ? `<button class="btn wide" data-a="autoFill">남은 ${comma(left)}롤 자동으로 박스 만들기</button>` : '') +
       (filled.length ? '<button class="chip" data-a="manual">비우고 직접 담기</button>' : '') + '</div>';
   }
-  // 같은 오더의 다른 작업에서 쓴 마지막 번호 다음
-  function nextInOrder(job) {
-    const g = groups.find(x => x.items.some(it => it.id === job.id));
-    let last = 0;
-    for (const it of g ? g.items : []) {
-      const other = jobs[it.id];
-      if (!other || other === job || !other.updated) continue;
-      if (other.type === 'dr') other.boxes.forEach(b => { if (b.no > last) last = b.no; });
-      else M.ranges(other).forEach(x => { if (x.end > last) last = x.end; });
-    }
-    return last ? last + 1 : 0;
-  }
-
   function viewDrop() {
     const job = jobs[view.id], chk = M.checkDrop(job), rem = M.remaining(job);
+    chk.errors.push(...clashes(job));
     if (!job.boxes.some(b => b.id === sel)) sel = (job.boxes.find(b => !b.closed) || job.boxes[0] || {}).id || null;
     const box = job.boxes.find(b => b.id === sel);
     const where = new Map();                               // 품목 -> 담긴 박스
@@ -1923,6 +1989,7 @@ details{margin:6px 0}
   const dropMarkPages = (job, boxes) => (job.brand === 'ANDOVER' ? L.andoverDropPages : L.rileyDropPages)(M.dropCartons(data, job, boxes));
   function dropBoxes(job) {
     const c = M.checkDrop(job);
+    c.errors.push(...clashes(job));
     if (c.errors.length) { toast(c.errors[0]); return null; }
     const boxes = M.closedBoxes(job);
     if (!boxes.length) { toast(job.boxes.some(b => b.no) ? '마감한 박스가 없습니다' : '첫 카톤 번호를 넣으세요'); return null; }
@@ -1931,6 +1998,14 @@ details{margin:6px 0}
   }
   const dropParts = (job, boxes) => ({pack: dropPacking(job, boxes).map(P.toPage), mark: dropMarkPages(job, boxes)});
   // 작업 화면의 보내기도 오더 전체 (하나씩 보내지 않게)
+  function backToAuto(job) {
+    job.autoNo = true; job.printed = {}; delete job.sent;
+    (job.boxes || []).forEach(b => { b.printed = false; b.no = null; });
+    if (job.type === 'cp') { job.start = 0; job.groups.forEach(g => { g.fixed = 0; }); }
+    if (job.state === 'done') job.state = 'work';
+    save(job); render();
+    toast('자동 번호로 다시 붙였습니다', 'ok');
+  }
   function sendButton() {
     const g = groupNow(), ready = g.items.filter(it => !blocker(jobs[it.id])).length;
     return `<button class="btn k wide" data-a="sendAll">본사에 패킹리스트 한번에 보내기<small>이 오더 ${g.items.length}건 중 ${ready}건 준비됨</small></button>`;
@@ -2008,6 +2083,7 @@ details{margin:6px 0}
     if (!jobs[id]) jobs[id] = it.type === 'cp' ? M.newCaseJob(data, it) : M.newDropJob(data, it);
     else if (it.type === 'dr' && !jobs[id].updated) jobs[id] = M.newDropJob(data, it);   // 손대기 전이면 새 수량으로
     if (it.type === 'dr' && !jobs[id].updated && !jobs[id].boxes.length) M.autoPack(jobs[id]);
+    renumber(id);
     view = {name: it.type, id, key};
     sel = null;
     render();
@@ -2080,8 +2156,8 @@ details{margin:6px 0}
     count: (d, job) => keypad(`묶음 ${M.letter(+d.g)} 카톤 수`, job.groups[d.g].count, v => { job.groups[d.g].count = v; save(job); render(); }),
     first: (d, job) => +d.g && !job.start ? toast('A 시작 번호를 먼저 넣으세요') : keypad(`묶음 ${M.letter(+d.g)} 시작 번호`, M.ranges(job)[d.g].start, v => {
       if (!+d.g) job.start = v; else job.groups[d.g].fixed = v;
-      job.printed = {}; save(job); render();
-    }, +d.g && job.groups[d.g].fixed ? [['자동 번호로', () => { job.groups[d.g].fixed = 0; save(job); render(); }]] : []),
+      job.autoNo = false; job.printed = {}; save(job); render();
+    }, job.autoNo ? [] : [['자동 번호로', () => backToAuto(job)]]),
     skuCount: (d, job) => keypad(`묶음 ${M.letter(+d.g)} SKU 수`, M.size(job.groups[d.g]), v => {
       if (M.skuList(data, job).length) M.reslice(data, job, +d.g, v); else job.groups[d.g].n = v;
       save(job); render();
@@ -2105,12 +2181,11 @@ details{margin:6px 0}
     dstart: (d, job) => {
       const apply = v => {
         if (!v) return;
-        const go = () => { M.setStart(job, v); buzz('put'); save(job); render(); };
+        const go = () => { job.autoNo = false; M.setStart(job, v); buzz('put'); save(job); render(); };
         if (job.boxes.some(b => b.printed)) confirmWarn('이미 뽑은 라벨이 있습니다. 번호를 다시 붙일까요?', [['다시 붙이기 (헌 라벨은 떼세요)', go]]);
         else go();
       };
-      const next = nextInOrder(job);
-      keypad('첫 카톤 번호', job.start || '', apply, next ? [[`이어서 ${next}번부터`, () => apply(next)]] : []);
+      keypad('첫 카톤 번호', job.start || '', apply, job.autoNo ? [] : [['자동 번호로', () => backToAuto(job)]]);
     },
     autoFill: (d, job) => { M.autoPack(job); buzz('put'); save(job); render(); },
     manual: (d, job) => confirmWarn('만든 박스를 모두 비우고 직접 담을까요?', [['비우고 직접 담기', () => {
@@ -2164,6 +2239,7 @@ details{margin:6px 0}
       const b = job.boxes.find(x => x.id === sel);
       keypad('박스 번호', b.no || '', v => {
         if (!v) return;
+        job.autoNo = false;
         if (M.setNumber(job, b, v)) { save(job); return render(); }
         confirmWarn(v + ' 번호가 이미 있습니다', [['서로 맞바꾸기', () => { M.setNumber(job, b, v, 'swap'); buzz('put'); save(job); render(); }],
           ['한 박스로 합치기', () => { sel = M.setNumber(job, b, v, 'merge').id; buzz('put'); save(job); render(); }]]);
