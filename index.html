@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
+<meta name="build" content="dr-2de16fbb">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -17,7 +18,7 @@ button{cursor:pointer;border:0;background:none}
 button:disabled{opacity:.45;cursor:default}
 header{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;background:#14213d;color:#fff;padding:10px 14px}
 header div{flex:1;min-width:0}header b{display:block;font-size:18px}header small{display:block;opacity:.75;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-header button{color:#fff;border:1px solid #ffffff55;border-radius:8px;padding:6px 12px}
+header button{color:#fff;border:1px solid #ffffff55;border-radius:8px;padding:6px 12px;white-space:nowrap}
 #sync{font-size:12px;opacity:.8}
 main{max-width:860px;margin:0 auto;padding:12px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
@@ -1280,6 +1281,35 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     $('#ask').focus();
   }
 
+  // ---------------------------------------------------------------- 앱 업데이트
+  // 새 버전이 있으면 화면을 다시 열어 반영하고, 없으면 자료만 새로 받는다. 담아 둔 작업은 기기에 남는다
+  const myBuild = () => (document.querySelector('meta[name="build"]') || {}).content;   // 파일 하나로 연 앱에는 없다
+  let updating = false;
+  async function update() {
+    if (updating) return;
+    if (!navigator.onLine) return toast('인터넷 연결이 없습니다');
+    updating = true;
+    toast('업데이트 확인 중…', 'info');
+    try {
+      const mine = myBuild();
+      if (mine) {
+        const res = await fetch('sw.js?' + Date.now(), {cache: 'no-store'});
+        const live = res.ok && ((await res.text()).match(/dr-[0-9a-f]{8}/) || [])[0];
+        if (!live) throw new Error('새 버전을 확인하지 못했습니다');
+        if (live !== mine) {
+          for (const job of Object.values(jobs).filter(j => j.dirty)) { clearTimeout(pushTimers[job.id]); await push(job); }
+          const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+          if (reg) await reg.update().catch(() => {});
+          sessionStorage.setItem('dr_updated', mine);
+          return location.reload();
+        }
+      }
+      await refresh(true);
+      toast('최신 버전입니다' + (data ? ' · 자료 ' + data.made : ''), 'ok');
+    } catch (e) { toast('업데이트하지 못했습니다: ' + e.message); }
+    finally { updating = false; }
+  }
+
   // ---------------------------------------------------------------- 파일
   const pdfFile = (name, bytes) => new File([bytes], name.replace(/[\\/:*?"<>|]/g, ' '), {type: 'application/pdf'});
   function download(file) {
@@ -1305,7 +1335,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
   }
 
   // ---------------------------------------------------------------- 그리기
-  const bar = (title, sub, back) => `<header>${back ? '<button data-a="home" aria-label="목록">←</button>' : ''}<div><b>${esc(title)}</b><small>${esc(sub || '')}</small></div>${back ? '<span id="sync"></span>' : '<button data-a="settings">설정</button>'}</header>`;
+  const bar = (title, sub, back) => `<header>${back ? '<button data-a="home" aria-label="목록">←</button>' : ''}<div><b>${esc(title)}</b><small>${esc(sub || '')}</small></div>${back ? '<span id="sync"></span>' : '<button data-a="update">↻ 업데이트</button><button data-a="settings">설정</button>'}</header>`;
   const chromeBar = () => '<div class="warn chrome"><b>크롬에서 열어 주세요</b><br>지금 브라우저에서는 PDF 보내기·앱 설치가 안 될 수 있습니다.' +
     '<div class="row"><button class="btn grow" data-a="chrome">크롬으로 열기</button><button class="chip" data-a="copyUrl">주소 복사</button></div>' +
     '<span class="lbl">크롬에서는 설정의 받기 코드를 한 번 더 넣습니다.</span></div>';
@@ -1757,6 +1787,7 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     },
     settings: () => { view = {name: 'settings'}; history.pushState({}, ''); render(); },
     refresh: () => refresh(),
+    update: () => update(),
     tab: d => { stateTab = d.v; render(); },
     brand: d => { brand = d.v; LS.set('dr_brand', brand); render(); },
     open: d => open(d.key),
@@ -1939,6 +1970,12 @@ canvas#pv{display:block;width:100%;max-height:60vh;object-fit:contain;border:1px
     const demo = new URLSearchParams(location.search).get('data');          // 개발 확인용: 같은 서버의 자료 파일
     if (demo && !/^[a-z]+:|^\/\//i.test(demo)) {
       try { const d = await (await fetch(demo, {cache: 'no-store'})).json(); useData(d); await db('readwrite', d); render(); } catch (e) { toast('자료 파일을 못 읽었습니다'); }
+    }
+    const before = sessionStorage.getItem('dr_updated');
+    if (before) {
+      sessionStorage.removeItem('dr_updated');
+      if (myBuild() !== before) toast('새 버전을 반영했습니다', 'ok');
+      else toast('새 버전이 아직 내려오지 않았습니다. 잠시 뒤 다시 눌러 주세요');
     }
     refresh(true);
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !demo) navigator.serviceWorker.register('sw.js').catch(() => {});
