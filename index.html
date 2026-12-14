@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-a6664fd8">
+<meta name="build" content="dr-23155869">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -775,12 +775,12 @@ details{margin:6px 0}
     ? 'intent://' + href.replace(/^https?:\/\//, '').replace(/#.*$/, '') + '#Intent;scheme=' + href.split(':')[0] + ';package=com.android.chrome;end'
     : href.replace(/^http/, 'googlechrome');
 
-  // 선적건별 합계 (본사가 오더리스트에서 계산). 본선적 DR 은 쓰지 않고, EA·스택은 케이스팩에만. list: 오더 묶음들
+  // 선적건별 합계 (본사가 오더리스트에서 계산). 본선적 DR·마코워 미터 DR 은 쓰지 않고, EA·스택은 케이스팩에만. list: 오더 묶음들
   function shipTotals(data, list) {
     const rows = new Map();
     const add = (r, yds, mts, ea, stacks) => { r.yds += yds; r.mts += mts; r.ea += ea; r.stacks += stacks; };
     for (const g of list) for (const b of uniq(g.orders.map(baseOrder))) for (const [ch, kind, yds, mts, ea, stacks, size] of (data.totals || {})[g.brand + '|' + b] || []) {
-      if (ch === 'MAIN' && kind === 'DR') continue;
+      if (kind === 'DR' && (ch === 'MAIN' || (ch === 'MAKOWER' && mts))) continue;   // 마코워 미터는 케이스팩만
       const r = rows.get(ch + '|' + kind) || {ch, kind, yds: 0, mts: 0, ea: 0, stacks: 0, sizes: new Map(),
         name: (ch === 'MAIN' ? '본선적' : CHANNEL[ch] || ch) + (kind === 'CP' ? ' · 케이스팩' : ch === 'ADV' ? ' DR' : ' · 드롭십 DR')};
       const n = kind === 'CP' ? [ea, stacks] : [0, 0];
