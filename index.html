@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-684fb425">
+<meta name="build" content="dr-b4c84272">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -1423,14 +1423,15 @@ details{margin:6px 0}
   function toast(msg, kind) { if (kind !== 'info') buzz(kind || 'no'); const t = $('#toast'); t.textContent = msg; t.className = 'on'; clearTimeout(t._h); t._h = setTimeout(() => t.className = '', 3200); }
 
   // ---------------------------------------------------------------- 자료
-  function db(mode, value) {
+  function db(mode, value, name) {
+    name = name || 'data';
     return new Promise((ok, no) => {
       const open = indexedDB.open('dr-factory', 1);
       open.onupgradeneeded = () => open.result.createObjectStore('kv');
       open.onerror = () => no(open.error);
       open.onsuccess = () => {
         const store = open.result.transaction('kv', mode).objectStore('kv');
-        const req = mode === 'readonly' ? store.get('data') : store.put(value, 'data');
+        const req = mode === 'readonly' ? store.get(name) : store.put(value, name);
         req.onsuccess = () => ok(req.result);
         req.onerror = () => no(req.error);
       };
@@ -1477,27 +1478,52 @@ details{margin:6px 0}
       if (notes.length) { job.changes = notes; if (job.state === 'done') job.state = 'work'; saveLocal(); }
     }
   }
+  // 연결 상태: bad = 받기 코드가 틀림(고칠 때까지 자동 요청을 멈춘다), lastOk = 마지막으로 자료를 확인한 때, seen = 본사 자동 올리기가 마지막으로 돈 때
+  const net = {bad: false, lastOk: LS.get('dr_lastok', 0), seen: LS.get('dr_hqseen', '')};
   const api = async body => {
     const res = await fetch(cfg.url, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({code: cfg.code, ...body})});
-    return res.json();
+    const r = await res.json();
+    if (r.ok) net.bad = false;
+    else if (/받기 코드/.test(r.error || '')) net.bad = true;
+    return r;
   };
   async function refresh(quiet) {
     if (!cfg.url || !cfg.code) { if (!quiet) toast('설정에서 주소와 받기 코드를 넣으세요'); return; }
+    if (net.bad && quiet) return;                          // 코드가 틀린 채로 계속 두드리지 않는다 (직접 누르면 다시 시도)
     try {
       const r = await api({action: 'getdata', have: data ? data.made : ''});
       if (!r.ok) throw new Error(r.error);
+      net.lastOk = Date.now(); LS.set('dr_lastok', net.lastOk);
+      if (r.seen !== undefined) { net.seen = r.seen; LS.set('dr_hqseen', r.seen); }
       if (!r.same) { const d = JSON.parse(r.data); useData(d); await db('readwrite', d); if (!quiet) toast('새 자료를 받았습니다 (' + d.made + ')', 'ok'); }
       else if (!quiet) toast('최신 자료입니다', 'ok');
       const list = await api({action: 'getjobs'});
       if (list.ok) { server = {}; list.jobs.forEach(j => server[j.id] = j); }
       // 인터넷이 없을 때 저장해 못 올린 작업을 올린다 (겹친 것은 화면에서 고른다)
       for (const job of Object.values(jobs).filter(j => j.dirty && !j.conflict)) await push(job);
-    } catch (e) { if (!quiet) toast('받지 못했습니다: ' + e.message); }
+    } catch (e) { if (!quiet || net.bad) toast(net.bad ? '받기 코드가 맞지 않습니다. 설정에서 코드를 확인하세요' : '받지 못했습니다: ' + e.message, net.bad ? undefined : 'no'); }
     render();
   }
 
   // ---------------------------------------------------------------- 저장
-  const saveLocal = () => { if (!window.DR_PREVIEW) LS.set('dr_jobs', jobs); };   // 본사 미리보기는 이 기기의 작업을 건드리지 않는다
+  // 본사 미리보기는 이 기기의 작업을 건드리지 않는다. 같은 내용을 IndexedDB 에도 한 부 더 둔다
+  // (localStorage 가 꽉 차거나 깨져도 작업이 남도록). 시작할 때 둘을 합친다.
+  let backupTimer = 0;
+  const saveLocal = () => {
+    if (window.DR_PREVIEW) return;
+    LS.set('dr_jobs', jobs);
+    clearTimeout(backupTimer);
+    backupTimer = setTimeout(() => db('readwrite', JSON.parse(JSON.stringify(jobs)), 'jobs').catch(() => {}), 800);
+  };
+  async function restoreJobs() {
+    let back; try { back = await db('readonly', undefined, 'jobs'); } catch (_) { return 0; }
+    let n = 0;
+    for (const [id, j] of Object.entries(back || {})) {
+      if (!jobs[id] || String(j.updated || '') > String(jobs[id].updated || '')) { jobs[id] = j; n++; }
+    }
+    if (n) LS.set('dr_jobs', jobs);
+    return n;
+  }
   const pushTimers = {}, pushing = {};
   const later = job => { clearTimeout(pushTimers[job.id]); pushTimers[job.id] = setTimeout(() => push(job), 4000); };
   // keep: 완료 상태를 그대로 두는 저장 (라벨 출력·완료 처리). 그 밖의 수정은 다시 '작업 중'이 된다
@@ -1533,23 +1559,45 @@ details{margin:6px 0}
     saveLocal();
     later(job);
   }
+  const SIZE_WARN = 150000;                                // 시트 한 작업의 한도는 18만 자
   async function push(job, force) {
-    if (!cfg.url || !cfg.code || !navigator.onLine) return;
+    if (!cfg.url || !cfg.code || !navigator.onLine || net.bad) return;
     if (pushing[job.id]) return later(job);
     pushing[job.id] = true;
     const stamp = job.updated;
     try {
-      const {dirty, conflict, changes, ...body} = job;
+      const {dirty, conflict, changes, err, ...body} = job;
+      if (!job.bigWarned && JSON.stringify(body).length > SIZE_WARN) { job.bigWarned = true; toast('이 작업이 시트 저장 한도에 가깝습니다. 본사에 알려 주세요', 'info'); }
       const r = await api({action: 'savejob', job: body, base: job.rev || 0, force: !!force, rows: M.packRows(job),
         summary: `${M.BRAND[job.brand]} ${job.order} ${M.CHANNEL[job.ch] || job.ch} ${job.type === 'cp' ? '케이스팩 ' + job.len + 'Y' : '드롭십'} · ${job.state === 'done' ? DONE : '작업 중'}`});
-      if (r.ok) { job.rev = r.rev; job.conflict = null; if (job.updated === stamp) job.dirty = false; saveLocal(); }
-      else if (r.conflict) { job.conflict = {rev: r.rev, at: r.at}; saveLocal(); render(); }
-      else toast(r.error, 'info');
-    } catch (_) { /* 연결되면 다음 저장 때 다시 올린다 */ }
+      if (r.ok) { job.rev = r.rev; job.conflict = null; delete job.err; if (job.updated === stamp) job.dirty = false; saveLocal(); }
+      else if (r.conflict) { job.conflict = {rev: r.rev, at: r.at}; delete job.err; saveLocal(); render(); }
+      else {
+        if (job.err !== r.error) toast(r.error, 'info');   // 같은 오류는 한 번만 알린다
+        job.err = r.error; saveLocal();
+      }
+    } catch (_) { delete job.err; /* 연결되면 다음 저장 때 다시 올린다 (대기 건수는 첫 화면에 보인다) */ }
     finally { delete pushing[job.id]; }
+    if (view.name === 'home' && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) render();   // 검색창에 쓰는 중이면 건드리지 않는다
     const s = $('#sync'); if (s && view.id === job.id) s.textContent = syncText(job);
   }
-  const syncText = job => !cfg.url ? '이 기기에 저장됨' : job.dirty ? '저장됨 · 올리기 대기' : '저장·공유됨';
+  const syncText = job => !cfg.url ? '이 기기에 저장됨' : job.err && job.dirty ? '저장됨 · 올리지 못함' : job.dirty ? '저장됨 · 올리기 대기' : '저장·공유됨';
+  const pendingJobs = () => Object.values(jobs).filter(j => j.dirty && !j.conflict);
+  // 첫 화면 위의 상태 줄: 코드 오류 · 올리지 못한 작업 · 오래된 확인 · 본사 자동 올리기 멈춤
+  function statusStrip() {
+    const out = [], hours = ms => Math.floor(ms / 3600000);
+    if (!cfg.url) return '';
+    if (net.bad) out.push(`<div class="warn err">받기 코드가 맞지 않아 자료를 받지 않고 있습니다. <button class="chip" data-a="settings">설정에서 코드 고치기</button></div>`);
+    const wait = pendingJobs();
+    if (wait.length) {
+      const why = wait.find(j => j.err);
+      out.push(`<div class="warn">저장 대기 ${wait.length}건 · ${why ? esc(why.err) : navigator.onLine ? '곧 올립니다' : '인터넷이 연결되면 올립니다'} <button class="chip" data-a="flush">지금 올리기</button></div>`);
+    }
+    if (net.lastOk && Date.now() - net.lastOk > 24 * 3600000) out.push(`<div class="warn">자료를 마지막으로 확인한 지 ${hours(Date.now() - net.lastOk)}시간이 지났습니다. 수량 변경이 늦을 수 있습니다. <button class="chip" data-a="refresh">↻ 지금 확인</button></div>`);
+    const seen = Date.parse(String(net.seen).replace(' ', 'T'));
+    if (seen && Date.now() - seen > 5 * 3600000) out.push(`<div class="warn">본사 자동 올리기가 ${hours(Date.now() - seen)}시간째 확인되지 않습니다. 새 오더·수량 변경이 안 올라왔을 수 있습니다.</div>`);
+    return out.join('');
+  }
   async function pull(id) {
     try {
       const r = await api({action: 'getjob', id});
@@ -1802,7 +1850,7 @@ details{margin:6px 0}
     const brands = [['', '전체'], ['ANDOVER', '앤도버'], ['RILEY', '라일리']].map(([k, t]) => `<button class="chip ${brand === k ? 'hit' : ''}" data-a="brand" data-v="${k}">${t}</button>`).join('');
     const notes = data.notes && data.notes.length ? `<details><summary>자료 알림 ${data.notes.length}건</summary>${data.notes.map(n => `<div class="lbl">${esc(n)}</div>`).join('')}</details>` : '';
     return bar('DR 공장', `자료 ${data.made} · 오더리스트 ${data.source}`) +
-      `<main><div class="row between"><div class="row">${tabs}</div></div><div class="row">${brands}<input id="q" placeholder="오더번호·CP·PO 검색" value="${esc(query)}"></div>${notes}<div id="list">${cards()}</div></main>`;
+      `<main>${statusStrip()}<div class="row between"><div class="row">${tabs}</div></div><div class="row">${brands}<input id="q" placeholder="오더번호·CP·PO 검색" value="${esc(query)}"></div>${notes}<div id="list">${cards()}</div></main>`;
   }
   // 오더 안의 작업 바꾸기
   const groupNow = () => groups.find(g => g.key === view.key);
@@ -2283,6 +2331,7 @@ details{margin:6px 0}
     },
     settings: () => { view = {name: 'settings'}; history.pushState({}, ''); render(); },
     refresh: () => refresh(),
+    flush: () => { net.bad = false; const n = pendingJobs().length; flush(); toast(n ? '올리는 중입니다' : '올릴 것이 없습니다', 'info'); },
     update: () => update(),
     tab: d => { stateTab = d.v; render(); },
     brand: d => { brand = d.v; LS.set('dr_brand', brand); render(); },
@@ -2323,7 +2372,7 @@ details{margin:6px 0}
       });
     },
     sendAll: () => sendHQ(),
-    saveCfg: () => { cfg = {url: $('#url').value.trim(), code: $('#code').value.trim().toUpperCase()}; LS.set('dr_settings', cfg); home(); refresh(); },
+    saveCfg: () => { net.bad = false; cfg = {url: $('#url').value.trim(), code: $('#code').value.trim().toUpperCase()}; LS.set('dr_settings', cfg); home(); refresh(); },
     takeServer: async (d, job) => { if (await pull(job.id)) render(); },
     keepMine: (d, job) => { job.conflict = null; push(job, true); render(); },
     qtySeen: (d, job) => { job.changeSeen = data.made; save(job, true); render(); },
@@ -2492,6 +2541,7 @@ details{margin:6px 0}
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';   // 뒤로 갈 때 화면 위치는 앱이 정한다
   (async function start() {
     if (window.DR_PREVIEW) return previewPage(window.DR_PREVIEW);
+    try { const back = await restoreJobs(); if (back) toast(`이 기기에 남아 있던 작업 ${back}건을 되살렸습니다`, 'ok'); } catch (e) { console.warn(e); }
     try { const d = await db('readonly'); if (d) useData(d); } catch (e) { console.warn(e); }
     render();
     const demo = new URLSearchParams(location.search).get('data');          // 개발 확인용: 같은 서버의 자료 파일
