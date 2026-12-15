@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-b03b2223">
+<meta name="build" content="dr-684fb425">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -2484,7 +2484,10 @@ details{margin:6px 0}
     if (view.name === 'cp' || view.name === 'dr') { view = {name: 'order', key: view.key}; return render(); }
     home();
   });
-  window.addEventListener('online', () => Object.values(jobs).filter(j => j.dirty).forEach(j => push(j)));
+  const flush = () => Object.values(jobs).filter(j => j.dirty && !j.conflict).forEach(j => push(j));
+  window.addEventListener('online', flush);
+  // 앱을 닫거나 다른 앱으로 넘어가면 4초 기다리지 않고 바로 올린다 (태블릿에서 저장 직후 앱을 닫는 경우)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';   // 뒤로 갈 때 화면 위치는 앱이 정한다
   (async function start() {
