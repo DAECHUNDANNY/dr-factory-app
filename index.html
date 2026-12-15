@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-b4c84272">
+<meta name="build" content="dr-5caa9fa4">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -1129,12 +1129,25 @@ details{margin:6px 0}
     const kinds = uniq(list.map(kind));
     const made = [];
     let box = null, have = 0, now = '';
+    // 같은 필장·PO 안에서 품목이 모두 한 박스에 들어가면, 박스 수는 그대로 두고 롤 수를 고르게 나눈다(현장: 7,6,7 / 8,8,3 아님)
+    const evenTarget = k => {
+      const g = list.filter(s => kind(s) === k), cap = boxCap(job.brand, g[0].len), ns = g.map(s => left.get(s.key));
+      if (ns.some(n => n > cap)) return cap;
+      const total = sum(ns), boxes = Math.ceil(total / cap);
+      for (let t = Math.ceil(total / boxes); t < cap; t++) {
+        let count = 1, h = 0;
+        for (const n of ns) { if (h && h + n > t) { count++; h = 0; } h += n; }
+        if (count <= boxes) return t;
+      }
+      return cap;
+    };
+    const target = Object.fromEntries(kinds.map(k => [k, evenTarget(k)]));
     for (const s of kinds.reduce((a, k) => a.concat(list.filter(s => kind(s) === k)), [])) {
       const cap = boxCap(job.brand, s.len);
       let n = left.get(s.key);
       while (n > 0) {
         const take = Math.min(cap, n);
-        if (!box || now !== kind(s) || have + take > cap) {
+        if (!box || now !== kind(s) || have + take > target[kind(s)]) {
           box = addBox(job, null);
           box.closed = box.auto = true;
           made.push(box);
