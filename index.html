@@ -5,94 +5,98 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-bbc92c21">
+<meta name="build" content="dr-2c2a57f9">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
 <link rel="apple-touch-icon" href="icon192.png">
 <style>
+/* 디자인 토큰: 색·터치 크기·작은 글자는 여기서만 바꾼다.
+   --accent 는 흰 글자와의 명암비 5.2:1 (WCAG AA 4.5:1 이상), --touch 는 Material 터치 크기 48px */
+:root{--accent:#c2410c;--navy:#14213d;--touch:48px;--small:14px;--tiny:13px}
 *{box-sizing:border-box;margin:0;padding:0}
 body{overscroll-behavior-y:contain;background:#eef0f4;color:#14213d;font:16px/1.45 'Noto Sans KR','Malgun Gothic',sans-serif;padding-bottom:80px}
 button,input{font:inherit;color:inherit}
-button{cursor:pointer;border:0;background:none}
+button{cursor:pointer;border:0;background:none;min-height:var(--touch)}
+:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
 button:disabled{opacity:.45;cursor:default}
 header{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;background:#14213d;color:#fff;padding:10px 14px}
-header div{flex:1;min-width:0}header b{display:block;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}header small{display:block;opacity:.75;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-header button{color:#fff;border:1px solid #ffffff55;border-radius:8px;padding:6px 12px;white-space:nowrap}
-#sync{font-size:12px;opacity:.8}
+header div{flex:1;min-width:0}header h1{display:block;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}header small{display:block;opacity:.75;font-size:var(--tiny);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{color:#fff;border:1px solid #ffffff55;border-radius:8px;padding:6px 14px;min-width:var(--touch);white-space:nowrap}
+#sync{font-size:var(--tiny);opacity:.85}
 main{max-width:860px;margin:0 auto;padding:12px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
 .between{justify-content:space-between}
 .card{display:block;width:100%;text-align:left;background:#fff;border:2px solid #d7dbe3;border-radius:12px;padding:10px 12px;margin-bottom:10px}
-.card.on{border-color:#e8590c}
-.lbl{font-size:13px;color:#667}
+.card.on{border-color:var(--accent)}
+.lbl{font-size:var(--small);color:#596070}
 section{margin:14px 0 4px}
 .datehead{display:flex;gap:10px;align-items:center;margin-bottom:6px}.datehead b{font-size:19px}.datehead .lbl{margin-left:auto}
 .progress{flex:1;height:8px;border-radius:4px;background:#d7dbe3;overflow:hidden;min-width:80px}.progress i{display:block;height:100%;background:#2f9e54}
 section>.progress{margin-bottom:8px}.prow{margin-top:6px}
-h4{margin:14px 0 6px;font-size:15px}
+h2.sec,h4{margin:14px 0 6px;font-size:15px}
 .card.task{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .card.task>span:first-child{flex:1;display:flex;flex-direction:column}.card.task em{font-style:normal;font-size:22px;color:#99a}
 .card.task.ok{background:#f1faf3;border-color:#b9dfc3}.card.task.o{border-color:#f3b58b}
 .warn.chrome .row{margin:8px 0 4px}
-.boxbar{position:sticky;top:var(--head,62px);z-index:4;display:flex;gap:8px;align-items:center;justify-content:space-between;height:56px;padding:0 12px;margin-bottom:8px;background:#fff;border:2px solid #e8590c;border-radius:12px;overflow:hidden;white-space:nowrap}
+.boxbar{position:sticky;top:var(--head,62px);z-index:4;display:flex;gap:8px;align-items:center;justify-content:space-between;height:56px;padding:0 12px;margin-bottom:8px;background:#fff;border:2px solid var(--accent);border-radius:12px;overflow:hidden;white-space:nowrap}
 .boxbar b{overflow:hidden;text-overflow:ellipsis;display:block}.boxbar div{min-width:0;flex:1}.boxbar small{display:block;overflow:hidden;text-overflow:ellipsis;color:#445;font-size:14px}
-.dstart .field.big{min-width:130px;border-color:#e8590c}.dstart .grow{flex:1;text-align:right}.dstart .grow small{display:block}.dstart .btn{margin-top:8px}.dstart .chip{margin-top:8px}
+.dstart .field.big{min-width:130px;border-color:var(--accent)}.dstart .grow{flex:1;text-align:right}.dstart .grow small{display:block}.dstart .btn{margin-top:8px}.dstart .chip{margin-top:8px}
 .totals{padding:4px 8px;overflow-x:auto}.totals table{width:100%;margin:0}.totals th,.totals td{border:0;border-bottom:1px solid #e5e7ee;padding:6px 6px;text-align:right;white-space:nowrap}
-.totals th:first-child,.totals td:first-child{text-align:left;white-space:normal}.totals th{font-size:12px;color:#667;background:none}
-.totals tr.size td{color:#556;font-size:13px}.totals tr.size td:first-child{padding-left:20px}
+.totals th:first-child,.totals td:first-child{text-align:left;white-space:normal}.totals th{font-size:var(--tiny);color:#667;background:none}
+.totals tr.size td{color:#556;font-size:var(--small)}.totals tr.size td:first-child{padding-left:20px}
 .totals tr.main td{font-weight:700}.totals tr.sum td{border-bottom:0;font-weight:700;background:#f3f5f9;color:#14213d}
-.datesum{font-size:13px;color:#445;margin:-2px 0 6px}.datesum b{color:#14213d}
+.datesum{font-size:var(--small);color:#445;margin:-2px 0 6px}.datesum b{color:#14213d}
 #printArea{display:none}
 @media print{body{padding:0;background:#fff}body>*:not(#printArea){display:none!important}#printArea{display:block}
 #printArea img{display:block;object-fit:contain;break-after:page;page-break-after:always}#printArea img:last-child{break-after:auto;page-break-after:auto}}
 .itemnav{display:flex;gap:8px;margin-bottom:6px}
 .itemnav button{background:#fff;border:1px solid #c3c8d4;border-radius:10px;min-width:54px;font-size:28px}
-.itemnav button.mid{flex:1;font-size:15px;padding:6px}.itemnav .mid b,.itemnav .mid small{display:block}.itemnav .mid small{font-size:12px;color:#667}
+.itemnav button.mid{flex:1;font-size:15px;padding:6px}.itemnav .mid b,.itemnav .mid small{display:block}.itemnav .mid small{font-size:var(--tiny);color:#667}
 .foot{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;gap:10px;justify-content:center;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #d7dbe3}
 .foot .btn{flex:1;max-width:420px;word-break:keep-all}.foot.item{gap:6px}.foot.item .btn{padding:13px 4px}.foot.order .btn.k{flex:.8}.foot.order .btn:last-child{flex:1.2}
 span.sent{color:#1d6b33;font-weight:700}span.chg{color:#fff;background:#c0183a;border-radius:6px;padding:1px 6px;font-weight:700}.warn.qty{border-color:#c0183a}
 .mu{background:#c0183a;color:#fff;font-weight:700;font-size:18px;text-align:center;border-radius:10px;padding:8px;margin-bottom:8px}
-.btn small{display:block;font-weight:400;font-size:12px;opacity:.8}
+.btn small{display:block;font-weight:400;font-size:var(--tiny);opacity:.95}
 body.preview{padding-bottom:0}body.preview main{max-width:1100px}.preview .marks{display:flex;flex-wrap:wrap;gap:8px}.preview .marks canvas{border:1px solid #888;max-width:100%;height:auto}.preview .sheets{max-height:none;display:flex;flex-wrap:wrap;gap:8px}.preview .sheets canvas{width:360px;margin:0}
 label.pick span{display:flex;flex-direction:column}
-.tag{font-size:12px;border-radius:10px;padding:2px 10px;background:#e5e7ee;white-space:nowrap}
+.tag{font-size:var(--tiny);border-radius:10px;padding:2px 10px;background:#e5e7ee;white-space:nowrap}
 .tag.o{background:#ffe3cc;color:#a33d00}.tag.ok{background:#d6f0dc;color:#1d6b33}
-.chip{border:1px solid #c3c8d4;border-radius:8px;padding:7px 12px;background:#f7f8fa;min-height:40px}
+.chip{border:1px solid #c3c8d4;border-radius:8px;padding:7px 12px;background:#f7f8fa;min-height:var(--touch);min-width:var(--touch)}
 .chip.hit{background:#14213d;color:#fff;border-color:#14213d}
 .chip.big{font-size:18px;font-weight:700;min-width:84px;min-height:50px}
-.chip.big em{font-style:normal;color:#e8590c;margin-left:6px}
-.chip.picked{background:#e8590c;border-color:#e8590c;color:#fff}.chip.big.picked em{color:#fff}
+.chip.big em{font-style:normal;color:var(--accent);margin-left:6px}
+.chip.picked{background:var(--accent);border-color:var(--accent);color:#fff}.chip.big.picked em{color:#fff}
 .chip.done{background:#eef0f4;color:#99a}.chip.done em{color:#1d6b33}
 .seg{padding:9px 18px;border-radius:8px;border:1px solid #c3c8d4;background:#fff}.seg.on{background:#14213d;color:#fff}
-.field{border:2px solid #ffb000;background:#fffbe9;border-radius:8px;padding:4px 16px;font-size:22px;font-weight:700;min-width:88px;min-height:44px}
+.field{border:2px solid #ffb000;background:#fffbe9;border-radius:8px;padding:4px 16px;font-size:22px;font-weight:700;min-width:88px;min-height:var(--touch)}
 .field.auto{border-color:#d7dbe3;background:#f3f4f7}
 .field.big{font-size:30px;min-width:150px}
-input{border:1px solid #c3c8d4;border-radius:8px;padding:8px 10px;background:#fff;min-width:0}
+input{border:1px solid #c3c8d4;border-radius:8px;padding:8px 10px;background:#fff;min-width:0;min-height:var(--touch)}
 input.small{width:104px}
 label{display:block;margin-bottom:10px}label input{display:block;width:100%}
-label.pick{display:flex;gap:10px;align-items:center;margin:6px 0}label.pick input{display:inline;width:22px;height:22px}
+label.pick{display:flex;gap:10px;align-items:center;margin:6px 0}label.pick input{display:inline;width:24px;height:24px;min-height:0}label.pick{min-height:var(--touch)}
 #q{flex:1;min-width:150px}
-.btn{background:#e8590c;color:#fff;border-radius:10px;padding:12px 16px;font-weight:700;text-align:center}
+.btn{background:var(--accent);color:#fff;border-radius:10px;padding:12px 16px;font-weight:700;text-align:center}
 .btn.k{background:#fee500;color:#222}
 .btn.g{background:#fff;color:#14213d;border:2px solid #14213d}
-.btn.off{background:#e0e3ea;color:#445}.btn.soft{background:#eef1f7;color:#14213d;border:1px solid #c3c8d4}.btn.go{background:#1f8a4c}
+.btn.off{background:#e0e3ea;color:#445}.btn.soft{background:#eef1f7;color:#14213d;border:1px solid #c3c8d4}.btn.go{background:#1b7f45}
 .btn.wide{display:block;width:100%;margin-top:10px}
 .grow{flex:1}
 .tiles{display:flex;gap:8px;margin-bottom:10px;overflow-x:auto;position:relative;padding-bottom:4px}
 .tiles .tile{flex:0 0 108px}
 button,label.pick{touch-action:manipulation}
 .tile{background:#fff;border:2px solid #d7dbe3;border-radius:12px;padding:8px 4px;text-align:center}
-.tile strong{display:block;font-size:22px}.tile span{display:block;font-size:13px}.tile small{display:block;color:#667;font-size:12px}
-.tile.closed{background:#eef7f0}.tile.on{border-color:#e8590c;background:#fff7f0}
+.tile strong{display:block;font-size:22px}.tile span{display:block;font-size:var(--small)}.tile small{display:block;color:#596070;font-size:var(--tiny)}
+.tile.closed{background:#eef7f0}.tile.on{border-color:var(--accent);background:#fff7f0}
 .line{border-top:1px solid #eee;padding-top:4px;flex-wrap:nowrap}
-.pickline{display:flex;flex:1;gap:10px;align-items:center;text-align:left;min-height:44px}.pickline i{flex:0 0 30px;height:30px;border:2px solid #c3c8d4;border-radius:8px;font-style:normal;font-size:20px;line-height:26px;text-align:center;color:#fff}
+.pickline{display:flex;flex:1;gap:10px;align-items:center;text-align:left;min-height:var(--touch)}.pickline i{flex:0 0 30px;height:30px;border:2px solid #c3c8d4;border-radius:8px;font-style:normal;font-size:20px;line-height:26px;text-align:center;color:#fff}
 .pickline b{font-size:18px}.line.sure{background:#eef7f0}.line.sure .pickline i{background:#2f9e54;border-color:#2f9e54}
 .mix{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0 2px;border-top:1px dashed #c3c8d4;padding-top:6px}.mix i{font-style:normal;font-size:16px}.mix u{text-decoration:none;font-weight:700;margin-right:2px}
 .starts{display:flex;flex-wrap:wrap;gap:14px}.start{display:flex;flex-direction:column;align-items:center;gap:2px}
 .summary{display:block;width:100%;text-align:left;border:1px solid #c3c8d4;border-radius:10px;background:#f7f8fa;padding:8px 12px;margin:6px 0}
-.summary span{display:flex;gap:10px;align-items:baseline}.summary em{font-style:normal;color:#667;font-size:13px;width:20px}.summary b{font-size:18px}
-.summary small{display:block;color:#e8590c;font-size:12px;margin-top:2px}
+.summary span{display:flex;gap:10px;align-items:baseline}.summary em{font-style:normal;color:#596070;font-size:var(--small);width:20px}.summary b{font-size:18px}
+.summary small{display:block;color:var(--accent);font-size:var(--tiny);margin-top:2px}
 .skulist{max-height:46vh;overflow:auto;border:1px solid #d7dbe3;border-radius:10px}
 .skulist button{display:flex;gap:12px;width:100%;text-align:left;padding:10px 12px;border-bottom:1px solid #eee}.skulist span{width:26px;color:#667}
 select{display:block;width:100%;padding:8px;border:1px solid #c3c8d4;border-radius:8px;background:#fff;font:inherit}
@@ -1433,7 +1437,7 @@ details{margin:6px 0}
   const DONE = '패킹완료';
   let groups = [], pastGroups = [], showPast = false;
   const allGroups = () => groups.concat(pastGroups);
-  let data = null, items = [], jobs = LS.get('dr_jobs', {}), cfg = LS.get('dr_settings', {url: DEFAULT_URL, code: ''});
+  let data = null, items = [], jobs = {}, cfg = LS.get('dr_settings', {url: DEFAULT_URL, code: ''});
   let view = {name: 'home'}, stateTab = '', brand = LS.get('dr_brand', ''), query = '', server = {}, sel = null, takeAll = LS.get('dr_takeall', true);
 
   // 진동 (안드로이드, 아이폰은 지원하지 않는다). 손의 느낌만으로 결과를 알 수 있는 때에만 울린다 - 화면 이동·탭·창 열고 닫기는 조용히.
@@ -1521,7 +1525,7 @@ details{margin:6px 0}
       if (!r.same) { const d = JSON.parse(r.data); useData(d); await db('readwrite', d); if (!quiet) toast('새 자료를 받았습니다 (' + d.made + ')', 'ok'); }
       else if (!quiet) toast('최신 자료입니다', 'ok');
       const list = await api({action: 'getjobs'});
-      if (list.ok) { server = {}; list.jobs.forEach(j => server[j.id] = j); }
+      if (list.ok) { server = {}; list.jobs.forEach(j => server[j.id] = j); prune(); }
       // 인터넷이 없을 때 저장해 못 올린 작업을 올린다 (겹친 것은 화면에서 고른다)
       for (const job of Object.values(jobs).filter(j => j.dirty && !j.conflict)) await push(job);
     } catch (e) { if (!quiet || net.bad) toast(net.bad ? '받기 코드가 맞지 않습니다. 설정에서 코드를 확인하세요' : '받지 못했습니다: ' + e.message, net.bad ? undefined : 'no'); }
@@ -1529,23 +1533,90 @@ details{margin:6px 0}
   }
 
   // ---------------------------------------------------------------- 저장
-  // 본사 미리보기는 이 기기의 작업을 건드리지 않는다. 같은 내용을 IndexedDB 에도 한 부 더 둔다
-  // (localStorage 가 꽉 차거나 깨져도 작업이 남도록). 시작할 때 둘을 합친다.
-  let backupTimer = 0;
-  const saveLocal = () => {
+  // 작업 기록은 큰 저장소(IndexedDB)에 작업 하나씩 둔다. 바뀐 작업만 쓰므로 쌓여도 느려지지 않는다.
+  // 앱이 바로 꺼지는 경우를 위해 마지막에 바뀐 작업은 localStorage 에도 바로 적어 둔다(dr_last).
+  // 본사 미리보기는 이 기기의 작업을 건드리지 않는다.
+  const written = new Map();                               // 작업 ID -> 저장해 둔 내용
+  function idbJobs(put, gone) {
+    return new Promise((ok, no) => {
+      const open = indexedDB.open('dr-factory', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv');
+      open.onerror = () => no(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('kv', 'readwrite'), store = tx.objectStore('kv');
+        for (const [id, text] of put) store.put(text, 'job:' + id);
+        for (const id of gone) store.delete(id === '*' ? 'jobs' : 'job:' + id);
+        tx.oncomplete = () => ok();
+        tx.onerror = tx.onabort = () => no(tx.error);
+      };
+    });
+  }
+  function readJobs() {
+    return new Promise((ok, no) => {
+      const open = indexedDB.open('dr-factory', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv');
+      open.onerror = () => no(open.error);
+      open.onsuccess = () => {
+        const store = open.result.transaction('kv', 'readonly').objectStore('kv');
+        const req = store.openCursor(IDBKeyRange.bound('job:', 'job:\uffff')), out = {}, old = store.get('jobs');
+        req.onsuccess = () => {
+          const c = req.result;
+          if (!c) return;
+          out[String(c.key).slice(4)] = c.value;
+          c.continue();
+        };
+        store.transaction.oncomplete = () => ok({rows: out, old: old.result});
+        store.transaction.onerror = () => no(store.transaction.error);
+      };
+    });
+  }
+  function saveLocal() {
     if (window.DR_PREVIEW) return;
-    LS.set('dr_jobs', jobs);
-    clearTimeout(backupTimer);
-    backupTimer = setTimeout(() => db('readwrite', JSON.parse(JSON.stringify(jobs)), 'jobs').catch(() => {}), 800);
-  };
-  async function restoreJobs() {
-    let back; try { back = await db('readonly', undefined, 'jobs'); } catch (_) { return 0; }
-    let n = 0;
-    for (const [id, j] of Object.entries(back || {})) {
-      if (!jobs[id] || String(j.updated || '') > String(jobs[id].updated || '')) { jobs[id] = j; n++; }
+    const put = [], gone = [];
+    for (const [id, job] of Object.entries(jobs)) {
+      const text = JSON.stringify(job);
+      if (written.get(id) !== text) { put.push([id, text]); written.set(id, text); }
     }
-    if (n) LS.set('dr_jobs', jobs);
-    return n;
+    for (const id of [...written.keys()]) if (!jobs[id]) { gone.push(id); written.delete(id); }
+    if (!put.length && !gone.length) return;
+    if (put.length) LS.set('dr_last', put.slice(-3).map(x => JSON.parse(x[1])));
+    idbJobs(put, gone).catch(() => { put.forEach(x => written.delete(x[0])); toast('이 기기에 저장하지 못했습니다'); });
+  }
+  // 시작할 때: 큰 저장소 + 예전 저장 방식(dr_jobs, 'jobs' 사본) + 마지막 기록을 합친다
+  const newer = (a, b) => !b || String(a.updated || '') >= String(b.updated || '');
+  async function loadJobs() {
+    const legacy = LS.get('dr_jobs', null), last = LS.get('dr_last', []);
+    let found = {rows: {}};
+    try { found = await readJobs(); } catch (e) { console.warn(e); }
+    for (const [id, text] of Object.entries(found.rows)) {
+      try { jobs[id] = JSON.parse(text); written.set(id, text); } catch (_) { /* 깨진 줄은 건너뛴다 */ }
+    }
+    for (const [id, j] of Object.entries(found.old || {})) if (!jobs[id]) jobs[id] = j;
+    for (const [id, j] of Object.entries(legacy || {})) if (newer(j, jobs[id])) jobs[id] = j;
+    for (const j of last) if (j && j.id && newer(j, jobs[j.id])) jobs[j.id] = j;
+    saveLocal();
+    if (legacy || found.old) {                             // 옮긴 것이 확실히 적힌 뒤에 예전 자리를 비운다
+      try {
+        await idbJobs([...written], ['*']);
+        localStorage.removeItem('dr_jobs');
+      } catch (e) { console.warn(e); }
+    }
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // 브라우저가 지우지 않게
+  }
+  // 시트에 올라간 지 6개월 넘은 작업은 이 기기에서 비운다. 오더를 열면 시트에서 다시 받는다
+  const KEEP_MS = 180 * 86400000;
+  function prune() {
+    const open = new Set(items.filter(it => !it.past).map(it => it.id));
+    let n = 0;
+    for (const [id, j] of Object.entries(jobs)) {
+      if (open.has(id) || id === view.id || j.dirty || j.conflict || !j.rev || !server[id] || server[id].rev < j.rev) continue;
+      if (!(Date.now() - Date.parse(j.updated) > KEEP_MS)) continue;
+      delete jobs[id];
+      n++;
+    }
+    if (!n) return;
+    LS.set('dr_last', LS.get('dr_last', []).filter(j => jobs[j.id]));   // 비운 작업이 마지막 기록에서 되살아나지 않게
+    saveLocal();
   }
   const pushTimers = {}, pushing = {};
   const later = job => { clearTimeout(pushTimers[job.id]); pushTimers[job.id] = setTimeout(() => push(job), 4000); };
@@ -1761,13 +1832,58 @@ details{margin:6px 0}
       });
   }
 
+  // ---------------------------------------------------------------- 본사발송: PDF 를 구글 드라이브에 저장
+  const base64 = async file => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    return btoa(text);
+  };
+  let uploading = false;
+  // place: {year, month, folder}. 올리다 끊기면 다시 누를 때 남은 것만 올린다
+  function sendBox(files, place, note, sent) {
+    const done = new Set();
+    const paint = () => {
+      modal(`<h3>본사발송</h3><p class="lbl">드라이브 저장 위치: ${esc(place.year)}년 › ${esc(place.month)}월 › ${esc(place.folder)}</p>` +
+        `<ul class="files">${files.map((f, i) => `<li>${done.has(i) ? '✔ ' : ''}${esc(f.name)} <small>${comma(Math.ceil(f.size / 1024))}KB</small></li>`).join('')}</ul>` +
+        `<p class="lbl" id="upState">${esc(note || '')}</p>` +
+        '<button class="btn wide" data-m="up">본사발송</button><button class="btn g wide" data-m="save">파일 저장</button><button class="btn off wide" data-m="x">닫기</button>', async m => {
+        if (m === 'save') return files.forEach(download);
+        if (m !== 'up') return uploading ? toast('올리는 중입니다') : close();
+        if (uploading) return;
+        if (!cfg.url || !cfg.code) return toast('설정에서 주소와 받기 코드를 넣으세요');
+        if (!navigator.onLine) return toast('인터넷이 연결되면 다시 눌러 주세요');
+        uploading = true;
+        const state = () => $('#upState');
+        try {
+          for (let i = 0; i < files.length; i++) {
+            if (done.has(i)) continue;
+            if (state()) state().textContent = `올리는 중 ${done.size + 1}/${files.length} · 창을 닫지 마세요`;
+            const r = await api({action: 'savedoc', ...place, name: files[i].name, data: await base64(files[i])});
+            if (!r.ok) throw new Error(r.error === '알 수 없는 요청' ? '본사 시트 스크립트를 새 버전으로 배포해야 합니다' : r.error);
+            done.add(i);
+            const li = document.querySelectorAll('#modal .files li')[i];
+            if (li) li.insertAdjacentText('afterbegin', '✔ ');
+          }
+          uploading = false;
+          sent();
+        } catch (e) {
+          uploading = false;
+          if (state()) state().textContent = `${done.size}/${files.length} 저장됨. 실패: ${e.name === 'SyntaxError' ? '서버 응답 오류' : e.message}. 다시 [본사발송] 을 누르세요`;
+          toast('본사발송에 실패했습니다');
+        }
+      });
+    };
+    paint();
+  }
+
   // ---------------------------------------------------------------- 그리기
   // 누른 것이 제자리에 있게: 다시 그리기 전후의 그 버튼 위치 차이만큼 화면을 옮긴다 (위에 줄이 생기거나 없어져도 안 밀린다)
   let touched = '';
   const mark = el => el.id ? '#' + CSS.escape(el.id) : el.dataset.a ? '#app [data-a="' + el.dataset.a + '"]' +
     ['k', 'g', 'id', 'v', 'key'].filter(n => el.dataset[n] !== undefined).map(n => '[data-' + n + '="' + CSS.escape(el.dataset[n]) + '"]').join('') : '';
   const topOf = sel => { const e = sel && $(sel); return e && !e.closest('.foot, .boxbar, header, .tiles') ? e.getBoundingClientRect().top : null; };
-  const bar = (title, sub, back) => `<header>${back ? '<button data-a="home" aria-label="목록">←</button>' : ''}<div><b>${esc(title)}</b><small>${esc(sub || '')}</small></div>${back ? '<span id="sync"></span>' : '<button data-a="update">↻ 업데이트</button><button data-a="settings">설정</button>'}</header>`;
+  const bar = (title, sub, back) => `<header>${back ? '<button data-a="home" aria-label="목록">←</button>' : ''}<div><h1>${esc(title)}</h1><small>${esc(sub || '')}</small></div>${back ? '<span id="sync"></span>' : '<button data-a="update">↻ 업데이트</button><button data-a="settings">설정</button>'}</header>`;
   const chromeBar = () => '<div class="warn chrome"><b>크롬에서 열어 주세요</b><br>지금 브라우저에서는 PDF 보내기·앱 설치가 안 될 수 있습니다.' +
     '<div class="row"><button class="btn grow" data-a="chrome">크롬으로 열기</button><button class="chip" data-a="copyUrl">주소 복사</button></div>' +
     '<span class="lbl">크롬에서는 설정의 받기 코드를 한 번 더 넣습니다.</span></div>';
@@ -1921,7 +2037,7 @@ details{margin:6px 0}
     const done = doneCount(g.items);
     const sections = M.KINDS.map(k => {
       const mine = g.items.filter(it => M.kindOf(it) === k);
-      return mine.length ? `<h4>${k} <span class="lbl">${doneCount(mine)}/${mine.length}</span></h4>` + mine.map(it => {
+      return mine.length ? `<h2 class="sec">${k} <span class="lbl">${doneCount(mine)}/${mine.length}</span></h2>` + mine.map(it => {
         const [label, cls] = status(it);
         return `<button class="card task ${cls}" data-a="enter" data-id="${esc(it.id)}"><span><b>${esc(itemName(it))}</b><small class="lbl">${unseen(it).length ? '<span class="chg">수량 변경</span> ' : ''}${esc(qtyText(it))}${jobs[it.id] && jobs[it.id].sent ? ' <span class="sent">· 본사 보냄 ' + sentDay(jobs[it.id].sent) + '</span>' : ''}</small></span><span class="tag ${cls}">${label}</span><em>›</em></button>`;
       }).join('') : '';
@@ -1929,9 +2045,9 @@ details{margin:6px 0}
     const next = g.items.find(it => status(it) !== END);
     return bar(g.orders.join(' · '), `${M.BRAND[g.brand]} · 이 오더의 작업 ${g.items.length}건`, true) +
       `<main>${pastBanner(g)}<div class="card"><div class="row between">${shipLine(g)}</div><div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div>` +
-      (next ? `<button class="btn wide" data-a="enter" data-id="${esc(next.id)}">${done || g.items.some(it => status(it) !== WAIT) ? '이어서 작업' : '작업 시작'} · ${esc(itemName(next))}</button>` : '') + `</div>${sections}<h4>오더 수량</h4>${totalsTable(g)}` +
+      (next ? `<button class="btn wide" data-a="enter" data-id="${esc(next.id)}">${done || g.items.some(it => status(it) !== WAIT) ? '이어서 작업' : '작업 시작'} · ${esc(itemName(next))}</button>` : '') + `</div>${sections}<h2 class="sec">오더 수량</h2>${totalsTable(g)}` +
       '</main><div class="foot order">' + (g.past ? '' : `<button class="btn k" data-a="finish">${done === g.items.length ? '✔ ' + DONE : '패킹완료 처리'}</button>`) +
-      '<button class="btn" data-a="sendAll">본사에 패킹리스트 보내기</button></div>';
+      '<button class="btn" data-a="sendAll">본사발송</button></div>';
   }
   // 작업 화면 위: 앞뒤 작업과 목록
   function itemNav() {
@@ -1969,7 +2085,7 @@ details{margin:6px 0}
     return bar('설정', '', true) + `<main><div class="card"><label>주소 (Apps Script 웹 앱 URL)<input id="url" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>` +
       `<label>받기 코드<input id="code" value="${esc(cfg.code)}" autocapitalize="characters"></label><button class="btn wide" data-a="saveCfg">저장하고 자료 받기</button></div>` +
       (navigator.vibrate ? `<div class="card"><label class="pick"><input type="checkbox" id="vibe" ${LS.get('dr_vibe', true) ? 'checked' : ''}> 작업 진동 (담기·빼기·마감·경고)</label></div>` : '') +
-      `<div class="card"><b>파일로 불러오기</b><p class="lbl">본사 프로그램의 [파일로 저장] 자료(dr_data.json)</p><input type="file" id="file" accept=".json,application/json"></div>` +
+      `<div class="card"><b>파일로 불러오기</b><p class="lbl">본사 프로그램의 [파일로 저장] 자료(dr_data.json)</p><input type="file" id="file" accept=".json,application/json" aria-label="자료 파일"></div>` +
       `<p class="lbl">${data ? '현재 자료 ' + esc(data.made) : '자료 없음'}</p></main>`;
   }
 
@@ -2031,12 +2147,7 @@ details{margin:6px 0}
   const sentDay = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const today = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const caseMarkPages = (job, cartons) => (job.brand === 'ANDOVER' ? L.andoverCasePages : L.rileyCasePages)(cartons, data.barcodes);
-  // 본사에 보내는 서류 3가지. 쪽을 종류별로 두어 여러 작업을 한 파일로 합칠 수 있다
-  // 본사에서 바로 출력하도록 CP 카톤넘버는 필장별 파일로 나누고, 파일 이름에 거래처·오더를 넣는다
-  const docName = k => k === 'pack' ? '패킹리스트' : k === 'mark' ? '카톤마크' : `CP카톤넘버 ${k.slice(3)}Y`;
-  const docKeys = parts => ['pack', 'mark', ...Object.keys(parts).filter(k => k.startsWith('cpn')).sort((a, b) => a.slice(3) - b.slice(3))];
-  const docFiles = (tag, parts) => docKeys(parts).filter(k => parts[k] && parts[k].length).map(k => pdfFile(`${docName(k)} (${tag}).pdf`,
-    Pdf.build(k === 'pack' ? P.number(parts[k]).map(P.toPage) : parts[k], data.barcodes)));
+  // 본사에 보내는 서류. 본사에서 바로 출력하도록 종류(본선적·드롭십·어드밴스)와 필장별 파일로 나눈다
   const caseParts = job => ({pack: casePacking(job), mark: caseMarkPages(job, M.caseCartons(data, job)),
     cpn: (job.brand === 'ANDOVER' ? L.andoverCpnPages : L.rileyCpnPages)(M.caseCpn(job), data.barcodes)});
   function labelCase(job) {
@@ -2116,7 +2227,7 @@ details{margin:6px 0}
   // 패킹리스트를 화면에서 본다. 누르면 크게 (옆으로 밀어 보기)
   function packingView(sheets, back) {
     P.number(sheets);
-    modal('<h3>패킹리스트</h3><p class="lbl">누르면 크게 · 다시 누르면 화면에 맞춤</p><div class="sheets"></div><button class="btn off wide" data-m="x">닫기</button>', () => { close(); if (back) back(); });
+    modal('<h3>패킹리스트</h3><p class="lbl">누르면 크게 · 다시 누르면 화면에 맞춤</p><div class="sheets" tabindex="0" role="region" aria-label="패킹리스트 쪽"></div><button class="btn off wide" data-m="x">닫기</button>', () => { close(); if (back) back(); });
     const area = $('#modal .sheets');
     $('#modal .box').classList.add('wide');
     sheets.forEach(c => area.appendChild(c));
@@ -2272,7 +2383,7 @@ details{margin:6px 0}
   }
   function sendButton() {
     const g = groupNow(), ready = g.items.filter(it => !blocker(jobs[it.id])).length;
-    return `<button class="btn k wide" data-a="sendAll">본사에 패킹리스트 한번에 보내기<small>이 오더 ${g.items.length}건 중 ${ready}건 준비됨</small></button>`;
+    return `<button class="btn k wide" data-a="sendAll">본사발송<small>이 오더 ${g.items.length}건 중 ${ready}건 준비됨</small></button>`;
   }
 
   // ---------------------------------------------------------------- 본사에 한번에 보내기
@@ -2293,7 +2404,7 @@ details{margin:6px 0}
       return `<label class="pick"><input type="checkbox" data-ch="${esc(ch)}" ${ready.length ? 'checked' : 'disabled'}><span><b>${esc(M.CHANNEL[ch] || ch)} · ${ready.length}/${mine.length}건</b>${sent ? ` <span class="sent">보냄 ${sent}건</span>` : ''}${rest}</span></label>`;
     }).join('');
     const can = rows.some(r => !r.why);
-    modal(`<h3>본사에 패킹리스트 보내기</h3><p class="lbl">패킹리스트·카톤마크는 한 파일씩, CP 카톤넘버는 10Y·15Y 파일로 나눠 보냅니다.</p>${list}` +
+    modal(`<h3>본사발송</h3><p class="lbl">패킹리스트 한 파일과, 본선적·드롭십·필장별 카톤마크·카톤넘버 파일을 드라이브에 저장합니다.</p>${list}` +
       '<label class="pick done"><input type="checkbox" id="markDone" checked> <span><b>보내면 패킹완료 처리</b></span></label>' +
       `<button class="btn wide" data-m="ok" ${can ? '' : 'disabled'}>${can ? '보낼 서류 만들기' : '보낼 수 있는 작업이 없습니다'}</button>` +
       `<button class="btn g wide" data-m="view" ${can ? '' : 'disabled'}>보낼 패킹리스트 보기</button><button class="btn off wide" data-m="x">닫기</button>`, m => {
@@ -2303,22 +2414,33 @@ details{margin:6px 0}
       if (!pick.length) return toast('보낼 구좌를 고르세요');
       if (m === 'view') return packingView([].concat(...pick.map(({job}) => job.type === 'cp' ? casePacking(job) : dropPacking(job, M.closedBoxes(job)))), sendHQ);
       const markDone = $('#markDone').checked;
-      const all = {pack: [], mark: []};
+      const pack = [], kinds = new Map();               // 종류(본선적/드롭십/어드밴스 · 필장) -> {mark, cpn, order}
       for (const {job} of pick) {
         const parts = job.type === 'cp' ? caseParts(job) : dropParts(job, M.closedBoxes(job));
-        all.pack.push(...parts.pack); all.mark.push(...parts.mark);
-        if (job.type === 'cp') (all['cpn' + job.len] = all['cpn' + job.len] || []).push(...parts.cpn);
+        pack.push(...parts.pack);
+        const who = job.ch === 'MAIN' ? '본선적' : job.ch === 'ADV' ? '어드밴스' : '드롭십';
+        const name = who + (job.type === 'cp' ? ` ${job.len}Y CP` : ' DR');
+        const k = kinds.get(name) || {mark: [], cpn: [], order: [who === '본선적' ? 0 : who === '드롭십' ? 1 : 2, job.type === 'cp' ? job.len : 999]};
+        k.mark.push(...parts.mark); if (parts.cpn) k.cpn.push(...parts.cpn);
+        kinds.set(name, k);
       }
-      all.pack.unshift(...P.summarySheets({order: g.orders.join(', '), date: today()}, pick.map(({job}) => summaryRow(job))));
+      pack.unshift(...P.summarySheets({order: g.orders.join(', '), date: today()}, pick.map(({job}) => summaryRow(job))));
       const names = [...chosen].map(ch => M.CHANNEL[ch] || ch);
       const tag = `${M.BRAND[g.brand]} ${g.orders.join(', ')} ${chosen.size === channels.length ? '전체' : names.join(', ')}`;
       const skipped = rows.length - pick.length;
-      offer('본사에 보낼 서류', docFiles(tag, all), `작업 ${pick.length}건${skipped ? ` · 빠진 작업 ${skipped}건` : ''}. [보내기] 를 누르고 카톡을 고르세요.`, null, () => {
+      const files = [pdfFile(`PACKING LIST (${tag}).pdf`, Pdf.build(P.number(pack).map(P.toPage), data.barcodes))];
+      for (const [name, k] of [...kinds].sort((a, b) => a[1].order[0] - b[1].order[0] || a[1].order[1] - b[1].order[1])) {
+        if (k.mark.length) files.push(pdfFile(`${name} 카톤마크 (${tag}).pdf`, Pdf.build(k.mark, data.barcodes)));
+        if (k.cpn.length) files.push(pdfFile(`${name} 카톤넘버 (${tag}).pdf`, Pdf.build(k.cpn, data.barcodes)));
+      }
+      const day = M.shipInfo(data, g).date || new Date().toISOString().slice(0, 10);
+      const place = {year: day.slice(0, 4), month: day.slice(5, 7), folder: `${day} 출고 ${M.BRAND[g.brand]} ${g.orders.join(' ')}`.slice(0, 120)};
+      sendBox(files, place, `작업 ${pick.length}건${skipped ? ` · 빠진 작업 ${skipped}건` : ''}`, () => {
         const at = new Date().toISOString();
         pick.forEach(({job}) => { job.sent = at; delete job.recomposed; if (markDone) job.state = 'done'; });
         pick.forEach(({job}) => { save(job, true); clearTimeout(pushTimers[job.id]); push(job); });
         close(); render();
-        toast(`${pick.length}건 보냈습니다${markDone ? ' · ' + DONE : ''}`, 'ok');
+        toast(`${pick.length}건 본사에 저장했습니다${markDone ? ' · ' + DONE : ''}`, 'ok');
       });
     });
   }
@@ -2347,6 +2469,7 @@ details{margin:6px 0}
     const it = items.find(x => x.id === id);
     if (!it) return;
     if (server[id] && (!jobs[id] || (server[id].rev > (jobs[id].rev || 0) && !jobs[id].dirty))) await pull(id);
+    if (it.past) for (const x of shipmentItems(id)) if (x.id !== id && server[x.id] && !jobs[x.id]) await pull(x.id);
     if (!jobs[id]) jobs[id] = it.type === 'cp' ? M.newCaseJob(data, it) : M.newDropJob(data, it);
     else if (it.type === 'dr' && !jobs[id].updated) jobs[id] = M.newDropJob(data, it);   // 손대기 전이면 새 수량으로
     if (it.type === 'dr' && !jobs[id].updated && !jobs[id].boxes.length) M.autoPack(jobs[id]);
@@ -2411,7 +2534,7 @@ details{margin:6px 0}
         if (view.name !== 'order' && left.length && status(items.find(it => it.id === view.id)) === END)
           choose(`이 오더에 남은 작업 ${left.length}건`, [[`다음 작업: ${itemName(left[0])}`, () => openItem(left[0].id, view.key)]]);
         else if (!left.length)
-          choose('이 오더 작업이 모두 끝났습니다', [['본사에 패킹리스트 보내기', sendHQ]]);
+          choose('이 오더 작업이 모두 끝났습니다', [['본사발송', sendHQ]]);
       });
     },
     sendAll: () => sendHQ(),
@@ -2584,7 +2707,7 @@ details{margin:6px 0}
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';   // 뒤로 갈 때 화면 위치는 앱이 정한다
   (async function start() {
     if (window.DR_PREVIEW) return previewPage(window.DR_PREVIEW);
-    try { const back = await restoreJobs(); if (back) toast(`이 기기에 남아 있던 작업 ${back}건을 되살렸습니다`, 'ok'); } catch (e) { console.warn(e); }
+    try { await loadJobs(); } catch (e) { console.warn(e); }
     try { const d = await db('readonly'); if (d) useData(d); } catch (e) { console.warn(e); }
     render();
     const demo = new URLSearchParams(location.search).get('data');          // 개발 확인용: 같은 서버의 자료 파일
