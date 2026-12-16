@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-5caa9fa4">
+<meta name="build" content="dr-bbc92c21">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -717,10 +717,17 @@ details{margin:6px 0}
     return r.color && r.dsn.toUpperCase().endsWith(tail.toUpperCase()) ? r.dsn.slice(0, -tail.length) : r.dsn;
   }
 
+  // 지금 오더 + 지난 선적(data.past, 본선적이 나간 뒤 라벨을 다시 뽑을 때). 지난 것은 past: true, 지금 오더에 있는 작업은 빼고 담는다
   function items(data) {
     Object.assign(CHANNEL, data.channelNames || {});
+    const now = build(data.orders), have = new Set(now.map(it => it.id));
+    const old = build(data.past || []).filter(it => !have.has(it.id));
+    old.forEach(it => { it.past = true; });
+    return now.concat(old);
+  }
+  function build(rows) {
     const cp = new Map(), dr = new Map();
-    for (const r of data.orders) {
+    for (const r of rows) {
       if (r.kind === 'CP') {
         const id = ['cp', r.brand, r.ch, r.order, r.len, r.dsn].join('|');
         const it = cp.get(id) || {id, type: 'cp', brand: r.brand, ch: r.ch, order: r.order, len: r.len, cp: r.dsn, sets: 0,
@@ -1424,7 +1431,8 @@ details{margin:6px 0}
   // 주소는 비밀이 아니다. 자료는 받기 코드가 맞아야 내려온다
   const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzVT5Sf-anliUGyiLWh358w42A-gVcib8ytdQ3dvujIu-QKl5k5YraUDDoHLXbb5-NTCQ/exec';
   const DONE = '패킹완료';
-  let groups = [];
+  let groups = [], pastGroups = [], showPast = false;
+  const allGroups = () => groups.concat(pastGroups);
   let data = null, items = [], jobs = LS.get('dr_jobs', {}), cfg = LS.get('dr_settings', {url: DEFAULT_URL, code: ''});
   let view = {name: 'home'}, stateTab = '', brand = LS.get('dr_brand', ''), query = '', server = {}, sel = null, takeAll = LS.get('dr_takeall', true);
 
@@ -1455,7 +1463,9 @@ details{margin:6px 0}
     data = d;
     L.setFonts(d.fonts);
     items = M.items(d);
-    groups = M.orderGroups(items);
+    groups = M.orderGroups(items.filter(it => !it.past));
+    pastGroups = M.orderGroups(items.filter(it => it.past));
+    pastGroups.forEach(g => { g.key = 'past|' + g.key; g.past = true; });
     items.forEach(reconcile);
   }
   // 새 자료(또는 시트에서 불러온 작업)를 지금 오더에 맞춘다
@@ -1542,10 +1552,11 @@ details{margin:6px 0}
   // keep: 완료 상태를 그대로 두는 저장 (라벨 출력·완료 처리). 그 밖의 수정은 다시 '작업 중'이 된다
   // 같은 선적(브랜드 + 본선적 날짜)의 작업들
   function shipmentItems(id) {
-    const g = groups.find(x => x.items.some(it => it.id === id));
+    const list = pastGroups.some(x => x.items.some(it => it.id === id)) ? pastGroups : groups;
+    const g = list.find(x => x.items.some(it => it.id === id));
     if (!g) return [];
     const key = M.shipKey(data, g);
-    return [].concat(...groups.filter(x => M.shipKey(data, x) === key).map(x => x.items));
+    return [].concat(...list.filter(x => M.shipKey(data, x) === key).map(x => x.items));
   }
   // 열어 본 작업의 자동 번호를 맞춘다. 손으로 정했거나 출력·전송·완료한 번호는 그대로
   function renumber(id) {
@@ -1809,7 +1820,7 @@ details{margin:6px 0}
   const shortItem = it => `${M.CHANNEL[it.ch] || it.ch} · ${lenText(it)}`;
   // 한 오더 안에 같은 이름이 둘이면 CP 이름이나 오더번호를 붙여 구분한다
   function itemName(it) {
-    const g = groups.find(x => x.items.includes(it)), name = shortItem(it);
+    const g = allGroups().find(x => x.items.includes(it)), name = shortItem(it);
     return g && g.items.filter(x => shortItem(x) === name).length > 1 ? `${name} · ${it.type === 'cp' ? it.cp : it.order}` : name;
   }
   // 본선적 날짜
@@ -1836,10 +1847,26 @@ details{margin:6px 0}
       `<div class="lbl">${esc(M.BRAND[g.brand])} · ${esc(names.slice(0, 3).join(', '))}</div><div class="row">${kindChips(g.items)}</div>` +
       `<div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div></button>`;
   }
-  function cards() {
+  const matches = (g, q) => (!brand || g.brand === brand) &&
+    (!q || g.items.some(it => [it.order, it.cp, it.po, it.group, M.CHANNEL[it.ch]].join(' ').toUpperCase().includes(q)));
+  // 지난 선적: 본선적이 나간 오더 (라벨·패킹리스트 다시 뽑기). 최근 나간 것부터
+  function pastCards() {
     const q = query.trim().toUpperCase();
-    const list = groups.filter(g => (!brand || g.brand === brand) && (!stateTab || groupStatus(g)[0] === stateTab) &&
-      (!q || g.items.some(it => [it.order, it.cp, it.po, it.group, M.CHANNEL[it.ch]].join(' ').toUpperCase().includes(q))));
+    const list = pastGroups.filter(g => matches(g, q)).map(g => ({g, s: M.shipInfo(data, g)}))
+      .sort((a, b) => (b.s.date || '').localeCompare(a.s.date || '') || a.g.orders[0].localeCompare(b.g.orders[0]));
+    let last = null;
+    return list.map(({g, s}) => {
+      const head = s.date !== last ? `<div class="datehead"><b>${s.date ? md(s.date) + (s.main ? ' 본선적 출고' : ' 출고') : '출고일 모름'}</b></div>` : '';
+      last = s.date;
+      return head + orderCard(g);
+    }).join('') || '<p class="lbl">해당하는 지난 선적이 없습니다.</p>';
+  }
+  function cards() {
+    if (showPast) return pastCards();
+    const q = query.trim().toUpperCase();
+    const list = groups.filter(g => matches(g, q) && (!stateTab || groupStatus(g)[0] === stateTab));
+    const found = q ? pastGroups.filter(g => matches(g, q)).length : 0;
+    const hint = found ? `<button class="btn g wide" data-a="past">지난 선적에서 ${found}건 찾음 · 보기</button>` : '';
     // 본선적 출고일 순. 본선적이 없는 오더는 맨 아래
     const days = new Map();
     for (const g of list) {
@@ -1855,23 +1882,24 @@ details{margin:6px 0}
       const cp = t.ea ? ` · 케이스팩 <b>${comma(t.ea)}</b> EA · <b>${comma(t.stacks)}</b> 스택` : '';
       const sums = t.yds || t.mts ? `<div class="datesum">총 <b>${amount(t)}</b>${cp}</div>` : '';
       return `<section><div class="datehead">${head}<span class="lbl">작업 ${done}/${items.length} 완료</span></div>${sums}${progress(done, items.length)}${rows.map(r => orderCard(r.g)).join('')}</section>`;
-    }).join('') || '<p class="lbl">해당하는 오더가 없습니다.</p>';
+    }).join('') + hint || '<p class="lbl">해당하는 오더가 없습니다.</p>';
   }
   function viewHome() {
     if (!data) return bar('DR 공장', '케이스팩 · 드롭십 DR') + `<main><div class="card"><b>자료가 없습니다</b><p class="lbl">설정에서 주소와 받기 코드를 넣거나, 본사가 준 자료 파일을 여세요.</p></div><button class="btn wide" data-a="settings">설정 열기</button></main>`;
     const tabs = [['', '전체'], ['대기', '대기'], ['작업 중', '작업 중'], [DONE, DONE]].map(([k, t]) => `<button class="seg ${stateTab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
     const brands = [['', '전체'], ['ANDOVER', '앤도버'], ['RILEY', '라일리']].map(([k, t]) => `<button class="chip ${brand === k ? 'hit' : ''}" data-a="brand" data-v="${k}">${t}</button>`).join('');
+    const pastBtn = pastGroups.length ? `<button class="chip ${showPast ? 'hit' : ''}" data-a="past">${showPast ? '← 지금 작업' : '지난 선적 ' + pastGroups.length}</button>` : '';
     const notes = data.notes && data.notes.length ? `<details><summary>자료 알림 ${data.notes.length}건</summary>${data.notes.map(n => `<div class="lbl">${esc(n)}</div>`).join('')}</details>` : '';
     return bar('DR 공장', `자료 ${data.made} · 오더리스트 ${data.source}`) +
-      `<main>${statusStrip()}<div class="row between"><div class="row">${tabs}</div></div><div class="row">${brands}<input id="q" placeholder="오더번호·CP·PO 검색" value="${esc(query)}"></div>${notes}<div id="list">${cards()}</div></main>`;
+      `<main>${statusStrip()}<div class="row between"><div class="row">${showPast ? '<b>지난 선적 (최근 6개월 출고) · 라벨 다시 뽑기</b>' : tabs}</div></div><div class="row">${brands}${pastBtn}<input id="q" placeholder="오더번호·CP·PO 검색" value="${esc(query)}"></div>${notes}<div id="list">${cards()}</div></main>`;
   }
   // 오더 안의 작업 바꾸기
-  const groupNow = () => groups.find(g => g.key === view.key);
+  const groupNow = () => allGroups().find(g => g.key === view.key);
   function shipLine(g) {
     const s = M.shipInfo(data, g), done = doneCount(g.items) === g.items.length;
     if (!s.date) return '<span class="lbl">출고일 미정</span>';
     const more = s.dates.length > 1 ? ' · ' + s.dates.slice(1).map(md).join(' · ') : '';
-    return `<b>${s.main ? '본선적' : '출고'} ${md(s.date)}${more}</b>${dday(s.date, done)}`;
+    return `<b>${s.main ? '본선적' : '출고'} ${md(s.date)}${more}</b>${g.past ? '<span class="tag">출고됨</span>' : dday(s.date, done)}`;
   }
   const amount = r => [r.yds ? comma(r.yds) + 'Y' : '', r.mts ? comma(r.mts) + 'M' : ''].filter(Boolean).join(' + ') || '-';
   const sumOf = rows => rows.reduce((t, r) => ({yds: t.yds + r.yds, mts: t.mts + r.mts, ea: t.ea + r.ea, stacks: t.stacks + r.stacks}), {yds: 0, mts: 0, ea: 0, stacks: 0});
@@ -1886,6 +1914,7 @@ details{margin:6px 0}
       `<tr class="sum"><td>합계</td><td>${amount(t)}</td><td>${count(t.ea)}</td><td>${count(t.stacks)}</td></tr></table></div>`;
   }
   const qtyText = it => it.type === 'cp' ? `${it.cp} · ${it.sets}세트` : `${it.skus.length}품목 · ${comma(it.skus.reduce((s, k) => s + k.rolls, 0))}롤`;
+  const pastBanner = g => !g || !g.past ? '' : '<div class="warn">지난 선적입니다. 저장해 둔 작업이 있으면 그때 카톤번호 그대로, 없으면 번호를 새로 매깁니다. <b>출력 전에 카톤번호를 확인하세요.</b></div>';
   function viewOrder() {
     const g = groupNow();
     if (!g) { view = {name: 'home'}; return viewHome(); }
@@ -1899,9 +1928,9 @@ details{margin:6px 0}
     }).join('');
     const next = g.items.find(it => status(it) !== END);
     return bar(g.orders.join(' · '), `${M.BRAND[g.brand]} · 이 오더의 작업 ${g.items.length}건`, true) +
-      `<main><div class="card"><div class="row between">${shipLine(g)}</div><div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div>` +
+      `<main>${pastBanner(g)}<div class="card"><div class="row between">${shipLine(g)}</div><div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div>` +
       (next ? `<button class="btn wide" data-a="enter" data-id="${esc(next.id)}">${done || g.items.some(it => status(it) !== WAIT) ? '이어서 작업' : '작업 시작'} · ${esc(itemName(next))}</button>` : '') + `</div>${sections}<h4>오더 수량</h4>${totalsTable(g)}` +
-      '</main><div class="foot order">' + `<button class="btn k" data-a="finish">${done === g.items.length ? '✔ ' + DONE : '패킹완료 처리'}</button>` +
+      '</main><div class="foot order">' + (g.past ? '' : `<button class="btn k" data-a="finish">${done === g.items.length ? '✔ ' + DONE : '패킹완료 처리'}</button>`) +
       '<button class="btn" data-a="sendAll">본사에 패킹리스트 보내기</button></div>';
   }
   // 작업 화면 위: 앞뒤 작업과 목록
@@ -1912,7 +1941,7 @@ details{margin:6px 0}
     const [label, cls] = status(it);
     return `<div class="itemnav"><button data-a="item" data-id="${esc(prev ? prev.id : '')}" aria-label="앞 작업" ${prev ? '' : 'disabled'}>‹</button>` +
       `<button class="mid" data-a="home"><b>${esc(itemName(it))}</b><small>${i + 1} / ${g.items.length} · <span class="tag ${cls}">${label}</span> · 작업 목록 보기</small></button>` +
-      `<button data-a="item" data-id="${esc(next ? next.id : '')}" aria-label="다음 작업" ${next ? '' : 'disabled'}>›</button></div><div class="row between">${shipLine(g)}</div>`;
+      `<button data-a="item" data-id="${esc(next ? next.id : '')}" aria-label="다음 작업" ${next ? '' : 'disabled'}>›</button></div><div class="row between">${shipLine(g)}</div>${pastBanner(g)}`;
   }
   function orderFoot() {
     const job = jobs[view.id];
@@ -2327,7 +2356,7 @@ details{margin:6px 0}
     render();
   }
   function open(key) {
-    if (!groups.some(x => x.key === key)) return;
+    if (!allGroups().some(x => x.key === key)) return;
     history.pushState({}, '');
     view = {name: 'order', key};
     delete seen['order:' + key];
@@ -2347,6 +2376,7 @@ details{margin:6px 0}
     flush: () => { net.bad = false; const n = pendingJobs().length; flush(); toast(n ? '올리는 중입니다' : '올릴 것이 없습니다', 'info'); },
     update: () => update(),
     tab: d => { stateTab = d.v; render(); },
+    past: () => { showPast = !showPast; render(); },
     brand: d => { brand = d.v; LS.set('dr_brand', brand); render(); },
     open: d => open(d.key),
     item: d => { if (d.id) openItem(d.id, view.key); },
