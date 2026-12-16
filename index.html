@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-a67c89bf">
+<meta name="build" content="dr-41f02a66">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -2590,7 +2590,9 @@ details{margin:6px 0}
     delGroup: (d, job) => confirmWarn('어느 묶음을 지울까요?', job.groups.map((g, i) => [`묶음 ${M.letter(i)} (${M.size(g)})`, () => { job.groups.splice(i, 1); save(job); render(); }])),
     reset: (d, job) => confirmWarn('구성·카톤 수를 처음대로 돌릴까요?', [['처음대로', () => {
       const fresh = M.newCaseJob(data, items.find(x => x.id === job.id));
-      jobs[job.id] = {...fresh, start: job.start, autoNo: job.autoNo, rev: job.rev}; save(jobs[job.id]); render();
+      jobs[job.id] = {...fresh, start: job.start, autoNo: job.autoNo, rev: job.rev,
+        ...(job.sent || job.resend ? {resend: job.resend || job.sent} : {})};   // 보낸 것이면 '다시 보내야 함' 유지
+      save(jobs[job.id]); render();
     }]]),
     labelCase: (d, job) => { if (caseReady(job)) labelCase(job); },
     viewPacking: (d, job) => {
