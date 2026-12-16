@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-2c2a57f9">
+<meta name="build" content="dr-a67c89bf">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -807,7 +807,7 @@ details{margin:6px 0}
     return out;
   }
   // 번호를 그대로 둘 작업: 손으로 정했거나, 라벨을 뽑았거나, 본사에 보냈거나, 완료한 것
-  const locked = job => !!job && numbersOf(job).length > 0 && (!job.autoNo || !!job.sent || job.state === 'done' ||
+  const locked = job => !!job && numbersOf(job).length > 0 && (!job.autoNo || !!job.sent || !!job.resend || job.state === 'done' ||
     Object.keys(job.printed || {}).length > 0 || (job.boxes || []).some(b => b.printed));
   // list: 같은 선적의 품목. -> {작업ID: 첫 번호} (그대로 둘 작업은 빼고, 그 번호는 피해서 준다)
   function planNumbers(data, list, jobs) {
@@ -1472,13 +1472,15 @@ details{margin:6px 0}
     pastGroups.forEach(g => { g.key = 'past|' + g.key; g.past = true; });
     items.forEach(reconcile);
   }
+  // 본사에 보낸 뒤 바뀐 작업은 '다시 보내야 함'(resend = 마지막으로 보낸 때). 다시 보내면 지운다
+  const unsend = job => { if (job.sent) { job.resend = job.sent; delete job.sent; } };
   // 새 자료(또는 시트에서 불러온 작업)를 지금 오더에 맞춘다
   function reconcile(it) {
     let job = jobs[it.id];
     if (!job) return;
     if (job.type === 'cp' && (job.sets !== it.sets || job.po !== it.po)) {        // 카톤 수는 그대로, 경고로 알린다
       job.groups.forEach(g => { if (g.count === job.sets) g.count = it.sets; });
-      job.sets = it.sets; job.po = it.po; if (job.state === 'done') job.state = 'work'; saveLocal();
+      job.sets = it.sets; job.po = it.po; if (job.state === 'done') job.state = 'work'; unsend(job); saveLocal();
     }
     // 본사가 구성을 바꿨으면(PO 정리대로·새 바이어 문서·오더리스트) 손대지도 뽑지도 않은 작업은 새 구성으로
     if (job.type === 'cp') {
@@ -1489,6 +1491,7 @@ details{margin:6px 0}
         if (fresh.groups.length === job.groups.length) fresh.groups.forEach((g, i) => { g.count = job.groups[i].count; g.fixed = job.groups[i].fixed; });
         const next = {...fresh, start: job.start, autoNo: job.autoNo, rev: job.rev || 0, printed: job.printed || {},
           collection: fresh.collection || job.collection, changeSeen: job.changeSeen};
+        if (job.sent || job.resend) next.resend = job.resend || job.sent;
         if (job.updated) Object.assign(next, {updated: job.updated, state: 'work', dirty: true, recomposed: true});
         job = jobs[it.id] = next;
         saveLocal();
@@ -1502,7 +1505,7 @@ details{margin:6px 0}
     }
     if (job.type === 'dr') {
       const notes = M.refreshDrop(job, it);
-      if (notes.length) { job.changes = notes; if (job.state === 'done') job.state = 'work'; saveLocal(); }
+      if (notes.length) { job.changes = notes; if (job.state === 'done') job.state = 'work'; unsend(job); saveLocal(); }
     }
   }
   // 연결 상태: bad = 받기 코드가 틀림(고칠 때까지 자동 요청을 멈춘다), lastOk = 마지막으로 자료를 확인한 때, seen = 본사 자동 올리기가 마지막으로 돈 때
@@ -1647,7 +1650,7 @@ details{margin:6px 0}
     if (!keep) {
       if (job.state === 'done') toast('수정해서 작업 중으로 바뀌었습니다', 'info');
       job.state = 'work';
-      delete job.sent;                                   // 보낸 뒤 고쳤으면 다시 보내야 한다
+      unsend(job);                                       // 보낸 뒤 고쳤으면 다시 보내야 한다
     }
     job.dirty = true;
     job.updated = new Date().toISOString();
@@ -1664,7 +1667,7 @@ details{margin:6px 0}
       const {dirty, conflict, changes, err, ...body} = job;
       if (!job.bigWarned && JSON.stringify(body).length > SIZE_WARN) { job.bigWarned = true; toast('이 작업이 시트 저장 한도에 가깝습니다. 본사에 알려 주세요', 'info'); }
       const r = await api({action: 'savejob', job: body, base: job.rev || 0, force: !!force, rows: M.packRows(job),
-        summary: `${M.BRAND[job.brand]} ${job.order} ${M.CHANNEL[job.ch] || job.ch} ${job.type === 'cp' ? '케이스팩 ' + job.len + 'Y' : '드롭십'} · ${job.state === 'done' ? DONE : '작업 중'}`});
+        summary: `${M.BRAND[job.brand]} ${job.order} ${M.CHANNEL[job.ch] || job.ch} ${job.type === 'cp' ? '케이스팩 ' + job.len + 'Y' : '드롭십'}${job.resend ? ' · 수정 후 미발송' : ''} · ${job.state === 'done' ? DONE : '작업 중'}`});
       if (r.ok) { job.rev = r.rev; job.conflict = null; delete job.err; if (job.updated === stamp) job.dirty = false; saveLocal(); }
       else if (r.conflict) { job.conflict = {rev: r.rev, at: r.at}; delete job.err; saveLocal(); render(); }
       else {
@@ -1689,6 +1692,8 @@ details{margin:6px 0}
       out.push(`<div class="warn">저장 대기 ${wait.length}건 · ${why ? esc(why.err) : navigator.onLine ? '곧 올립니다' : '인터넷이 연결되면 올립니다'} <button class="chip" data-a="flush">지금 올리기</button></div>`);
     }
     if (net.lastOk && Date.now() - net.lastOk > 24 * 3600000) out.push(`<div class="warn">자료를 마지막으로 확인한 지 ${hours(Date.now() - net.lastOk)}시간이 지났습니다. 수량 변경이 늦을 수 있습니다. <button class="chip" data-a="refresh">↻ 지금 확인</button></div>`);
+    const again = Object.values(jobs).filter(j => j.resend).length;
+    if (again) out.push(`<div class="warn err">본사에 보낸 뒤 고친 작업 ${again}건 · 해당 오더에서 [본사발송] 으로 다시 보내세요.</div>`);
     const seen = Date.parse(String(net.seen).replace(' ', 'T'));
     if (seen && Date.now() - seen > 5 * 3600000) out.push(`<div class="warn">본사 자동 올리기가 ${hours(Date.now() - seen)}시간째 확인되지 않습니다. 새 오더·수량 변경이 안 올라왔을 수 있습니다.</div>`);
     return out.join('');
@@ -1859,7 +1864,8 @@ details{margin:6px 0}
           for (let i = 0; i < files.length; i++) {
             if (done.has(i)) continue;
             if (state()) state().textContent = `올리는 중 ${done.size + 1}/${files.length} · 창을 닫지 마세요`;
-            const r = await api({action: 'savedoc', ...place, name: files[i].name, data: await base64(files[i])});
+            const last = done.size === files.length - 1 ? {keep: files.map(f => f.name)} : {};   // 마지막 파일에서 옛 파일 정리·수정 횟수 기록
+            const r = await api({action: 'savedoc', ...place, ...last, name: files[i].name, data: await base64(files[i])});
             if (!r.ok) throw new Error(r.error === '알 수 없는 요청' ? '본사 시트 스크립트를 새 버전으로 배포해야 합니다' : r.error);
             done.add(i);
             const li = document.querySelectorAll('#modal .files li')[i];
@@ -1960,6 +1966,7 @@ details{margin:6px 0}
     const [label, cls] = groupStatus(g), done = doneCount(g.items);
     const names = [...new Set(g.items.map(it => it.group).filter(Boolean))];
     return `<button class="card item" data-a="open" data-key="${esc(g.key)}"><div class="row between"><b>${esc(g.orders.join(' · '))}</b><span class="tag ${cls}">${label}</span></div>` +
+      (g.items.some(it => jobs[it.id] && jobs[it.id].resend) ? '<span class="chg">수정됨 · 다시 보내야 함</span>' : '') +
       `<div class="lbl">${esc(M.BRAND[g.brand])} · ${esc(names.slice(0, 3).join(', '))}</div><div class="row">${kindChips(g.items)}</div>` +
       `<div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div></button>`;
   }
@@ -2031,6 +2038,7 @@ details{margin:6px 0}
   }
   const qtyText = it => it.type === 'cp' ? `${it.cp} · ${it.sets}세트` : `${it.skus.length}품목 · ${comma(it.skus.reduce((s, k) => s + k.rolls, 0))}롤`;
   const pastBanner = g => !g || !g.past ? '' : '<div class="warn">지난 선적입니다. 저장해 둔 작업이 있으면 그때 카톤번호 그대로, 없으면 번호를 새로 매깁니다. <b>출력 전에 카톤번호를 확인하세요.</b></div>';
+  const resendBanner = g => { const n = g.items.filter(it => jobs[it.id] && jobs[it.id].resend).length; return n ? `<div class="warn err">본사에 보낸 뒤 고친 작업이 <b>${n}건</b> 있습니다. 아래 [본사발송] 으로 다시 보내세요.</div>` : ''; };
   function viewOrder() {
     const g = groupNow();
     if (!g) { view = {name: 'home'}; return viewHome(); }
@@ -2039,12 +2047,12 @@ details{margin:6px 0}
       const mine = g.items.filter(it => M.kindOf(it) === k);
       return mine.length ? `<h2 class="sec">${k} <span class="lbl">${doneCount(mine)}/${mine.length}</span></h2>` + mine.map(it => {
         const [label, cls] = status(it);
-        return `<button class="card task ${cls}" data-a="enter" data-id="${esc(it.id)}"><span><b>${esc(itemName(it))}</b><small class="lbl">${unseen(it).length ? '<span class="chg">수량 변경</span> ' : ''}${esc(qtyText(it))}${jobs[it.id] && jobs[it.id].sent ? ' <span class="sent">· 본사 보냄 ' + sentDay(jobs[it.id].sent) + '</span>' : ''}</small></span><span class="tag ${cls}">${label}</span><em>›</em></button>`;
+        return `<button class="card task ${cls}" data-a="enter" data-id="${esc(it.id)}"><span><b>${esc(itemName(it))}</b><small class="lbl">${jobs[it.id] && jobs[it.id].resend ? '<span class="chg">수정됨 · 다시 보내야 함</span> ' : ''}${unseen(it).length ? '<span class="chg">수량 변경</span> ' : ''}${esc(qtyText(it))}${jobs[it.id] && jobs[it.id].sent ? ' <span class="sent">· 본사 보냄 ' + sentDay(jobs[it.id].sent) + '</span>' : ''}</small></span><span class="tag ${cls}">${label}</span><em>›</em></button>`;
       }).join('') : '';
     }).join('');
     const next = g.items.find(it => status(it) !== END);
     return bar(g.orders.join(' · '), `${M.BRAND[g.brand]} · 이 오더의 작업 ${g.items.length}건`, true) +
-      `<main>${pastBanner(g)}<div class="card"><div class="row between">${shipLine(g)}</div><div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div>` +
+      `<main>${pastBanner(g)}${resendBanner(g)}<div class="card"><div class="row between">${shipLine(g)}</div><div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div>` +
       (next ? `<button class="btn wide" data-a="enter" data-id="${esc(next.id)}">${done || g.items.some(it => status(it) !== WAIT) ? '이어서 작업' : '작업 시작'} · ${esc(itemName(next))}</button>` : '') + `</div>${sections}<h2 class="sec">오더 수량</h2>${totalsTable(g)}` +
       '</main><div class="foot order">' + (g.past ? '' : `<button class="btn k" data-a="finish">${done === g.items.length ? '✔ ' + DONE : '패킹완료 처리'}</button>`) +
       '<button class="btn" data-a="sendAll">본사발송</button></div>';
@@ -2057,7 +2065,7 @@ details{margin:6px 0}
     const [label, cls] = status(it);
     return `<div class="itemnav"><button data-a="item" data-id="${esc(prev ? prev.id : '')}" aria-label="앞 작업" ${prev ? '' : 'disabled'}>‹</button>` +
       `<button class="mid" data-a="home"><b>${esc(itemName(it))}</b><small>${i + 1} / ${g.items.length} · <span class="tag ${cls}">${label}</span> · 작업 목록 보기</small></button>` +
-      `<button data-a="item" data-id="${esc(next ? next.id : '')}" aria-label="다음 작업" ${next ? '' : 'disabled'}>›</button></div><div class="row between">${shipLine(g)}</div>${pastBanner(g)}`;
+      `<button data-a="item" data-id="${esc(next ? next.id : '')}" aria-label="다음 작업" ${next ? '' : 'disabled'}>›</button></div><div class="row between">${shipLine(g)}</div>${pastBanner(g)}${jobs[view.id] && jobs[view.id].resend ? '<div class="warn err">본사에 보낸 뒤 고쳤습니다. <b>다시 [본사발송]</b> 해야 본사가 고친 서류를 봅니다.</div>' : ''}`;
   }
   function orderFoot() {
     const job = jobs[view.id];
@@ -2358,7 +2366,7 @@ details{margin:6px 0}
   const dropParts = (job, boxes) => ({pack: dropPacking(job, boxes), mark: dropMarkPages(job, boxes)});
   // 작업 화면의 보내기도 오더 전체 (하나씩 보내지 않게)
   function backToAuto(job) {
-    job.autoNo = true; job.printed = {}; delete job.sent;
+    job.autoNo = true; job.printed = {}; unsend(job);
     (job.boxes || []).forEach(b => { b.printed = false; b.no = null; });
     if (job.type === 'cp') { job.start = 0; job.groups.forEach(g => { g.fixed = 0; }); }
     if (job.state === 'done') job.state = 'work';
@@ -2399,12 +2407,16 @@ details{margin:6px 0}
     const channels = [...new Set(rows.map(r => r.it.ch))];
     const list = channels.map(ch => {
       const mine = rows.filter(r => r.it.ch === ch), ready = mine.filter(r => !r.why);
-      const sent = mine.filter(r => r.job && r.job.sent).length;
+      const sent = mine.filter(r => r.job && r.job.sent).length, again = mine.filter(r => r.job && r.job.resend).length;
       const rest = mine.filter(r => r.why).map(r => `<small class="lbl">빠짐 · ${esc(lenText(r.it))}${r.it.type === 'cp' ? '' : ' ' + esc(r.it.order)}: ${esc(r.why)}</small>`).join('');
-      return `<label class="pick"><input type="checkbox" data-ch="${esc(ch)}" ${ready.length ? 'checked' : 'disabled'}><span><b>${esc(M.CHANNEL[ch] || ch)} · ${ready.length}/${mine.length}건</b>${sent ? ` <span class="sent">보냄 ${sent}건</span>` : ''}${rest}</span></label>`;
+      return `<label class="pick"><input type="checkbox" data-ch="${esc(ch)}" ${ready.length ? 'checked' : 'disabled'}><span><b>${esc(M.CHANNEL[ch] || ch)} · ${ready.length}/${mine.length}건</b>${sent ? ` <span class="sent">보냄 ${sent}건</span>` : ''}${again ? ` <span class="chg">수정됨 ${again}건</span>` : ''}${rest}</span></label>`;
     }).join('');
     const can = rows.some(r => !r.why);
-    modal(`<h3>본사발송</h3><p class="lbl">패킹리스트 한 파일과, 본선적·드롭십·필장별 카톤마크·카톤넘버 파일을 드라이브에 저장합니다.</p>${list}` +
+    // 고친 것을 다시 보낼 때: 전에 보낸 작업이 모두 들어가야 드라이브에 옛 내용이 남지 않는다
+    const before = rows.filter(r => r.job && (r.job.sent || r.job.resend)), revised = before.some(r => r.job.resend);
+    const reasons = !revised ? '' : '<div class="warn err">고친 서류를 다시 보냅니다. 전에 보낸 구좌를 모두 함께 보냅니다.</div><p class="lbl">수정 사유</p><div class="row">' +
+      ['수량', '카톤번호', '컬러·디자인', '기타'].map(t => `<label class="pick"><input type="radio" name="why" value="${t}"> <span>${t}</span></label>`).join('') + '</div>';
+    modal(`<h3>본사발송</h3><p class="lbl">패킹리스트 한 파일과, 본선적·드롭십·필장별 카톤마크·카톤넘버 파일을 드라이브에 저장합니다.</p>${list}${reasons}` +
       '<label class="pick done"><input type="checkbox" id="markDone" checked> <span><b>보내면 패킹완료 처리</b></span></label>' +
       `<button class="btn wide" data-m="ok" ${can ? '' : 'disabled'}>${can ? '보낼 서류 만들기' : '보낼 수 있는 작업이 없습니다'}</button>` +
       `<button class="btn g wide" data-m="view" ${can ? '' : 'disabled'}>보낼 패킹리스트 보기</button><button class="btn off wide" data-m="x">닫기</button>`, m => {
@@ -2412,6 +2424,12 @@ details{margin:6px 0}
       const chosen = new Set([...document.querySelectorAll('[data-ch]:checked')].map(e => e.dataset.ch));
       const pick = rows.filter(r => !r.why && chosen.has(r.it.ch));
       if (!pick.length) return toast('보낼 구좌를 고르세요');
+      if (m === 'ok' && revised) {
+        const missing = before.filter(r => r.why || !chosen.has(r.it.ch));
+        if (missing.length) return toast('전에 보낸 작업을 모두 함께 보내야 합니다: ' + [...new Set(missing.map(r => M.CHANNEL[r.it.ch] || r.it.ch))].join(', ') + (missing[0].why ? ' (' + missing[0].why + ')' : ''));
+        if (!document.querySelector('[name=why]:checked')) return toast('수정 사유를 고르세요');
+      }
+      const reason = revised && m === 'ok' ? document.querySelector('[name=why]:checked').value : '';
       if (m === 'view') return packingView([].concat(...pick.map(({job}) => job.type === 'cp' ? casePacking(job) : dropPacking(job, M.closedBoxes(job)))), sendHQ);
       const markDone = $('#markDone').checked;
       const pack = [], kinds = new Map();               // 종류(본선적/드롭십/어드밴스 · 필장) -> {mark, cpn, order}
@@ -2434,10 +2452,10 @@ details{margin:6px 0}
         if (k.cpn.length) files.push(pdfFile(`${name} 카톤넘버 (${tag}).pdf`, Pdf.build(k.cpn, data.barcodes)));
       }
       const day = M.shipInfo(data, g).date || new Date().toISOString().slice(0, 10);
-      const place = {year: day.slice(0, 4), month: day.slice(5, 7), folder: `${day} 출고 ${M.BRAND[g.brand]} ${g.orders.join(' ')}`.slice(0, 120)};
+      const place = {year: day.slice(0, 4), month: day.slice(5, 7), folder: `${day} 출고 ${M.BRAND[g.brand]} ${g.orders.join(' ')}`.slice(0, 120), revised, reason};
       sendBox(files, place, `작업 ${pick.length}건${skipped ? ` · 빠진 작업 ${skipped}건` : ''}`, () => {
         const at = new Date().toISOString();
-        pick.forEach(({job}) => { job.sent = at; delete job.recomposed; if (markDone) job.state = 'done'; });
+        pick.forEach(({job}) => { job.sent = at; delete job.resend; delete job.recomposed; if (markDone) job.state = 'done'; });
         pick.forEach(({job}) => { save(job, true); clearTimeout(pushTimers[job.id]); push(job); });
         close(); render();
         toast(`${pick.length}건 본사에 저장했습니다${markDone ? ' · ' + DONE : ''}`, 'ok');
