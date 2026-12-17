@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-e2be020a">
+<meta name="build" content="dr-27517f47">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -798,6 +798,12 @@ details{margin:6px 0}
     const tag = it.ch === 'MAIN' ? '' : (data.channelTags || {})[it.ch] || CHANNEL[it.ch] || it.ch;
     return {packing, vendor, tag, mark: job.style === 'MU' ? 'MAKOWER · STYLE MU' : ''};
   }
+  // 드롭십 서류 파일 이름용 '바이어-국가' (예: TWO GREEN-AUSTRALIA, JN HARPER-CANADA, NUTEX-NEWZEALAND)
+  function buyerLabel(data, it) {
+    const to = String((it && it.to) || '').trim().toUpperCase(), country = String((data.countries || {})[to] || to).replace(/\s+/g, '');
+    const buyer = String(CHANNEL[it && it.ch] || (it && it.ch) || '').toUpperCase();
+    return country ? `${buyer}-${country}` : buyer;
+  }
   // 바이어 요청 수량 변경 중 이 품목의 것
   const changesFor = (data, it) => (data.changes || []).filter(c => c.brand === it.brand && c.order === String(it.order).replace(/ /g, '') &&
     (c.ch ? c.ch === it.ch : String(it.po || '').includes(c.po)) &&
@@ -1262,7 +1268,7 @@ details{margin:6px 0}
     return out;
   }
 
-  return {CHANNEL, BRAND, items, shipTotals, styleOf, needsChrome, chromeUrl, orderGroups, shipInfo, kindOf, KINDS, muSpec, jobStyle, leftOut, lenClash, shipKey, numbersOf, locked, planNumbers, applyNumber, overlaps, changesFor, changeText, packingHead, boxCap, autoPack, setStart, overBoxes, collection, shortName, titles, dropLine, splitSkus, newCaseJob, skuList, options, reslice, ends, mix, size, changed, ranges, caseCartons,
+  return {CHANNEL, BRAND, buyerLabel, items, shipTotals, styleOf, needsChrome, chromeUrl, orderGroups, shipInfo, kindOf, KINDS, muSpec, jobStyle, leftOut, lenClash, shipKey, numbersOf, locked, planNumbers, applyNumber, overlaps, changesFor, changeText, packingHead, boxCap, autoPack, setStart, overBoxes, collection, shortName, titles, dropLine, splitSkus, newCaseJob, skuList, options, reslice, ends, mix, size, changed, ranges, caseCartons,
     caseCpn, checkCase, newDropJob, refreshDrop, packedMap, remaining, addBox, put, boxInfo, setNumber, nextNumber, checkDrop,
     closedBoxes, dropCartons, packRows, letter, design};
 });
@@ -2539,8 +2545,8 @@ details{margin:6px 0}
         const parts = job.type === 'cp' ? caseParts(job) : dropParts(job, M.closedBoxes(job));
         pack.push(...parts.pack);
         const who = job.ch === 'MAIN' ? '본선적' : job.ch === 'ADV' ? '어드밴스' : '드롭십';
-        // 드롭십 DR 은 한 파일로 합치지 않고 바이어(채널)별로 나눈다: '드롭십 DR JN 카톤마크 (…).pdf'
-        const buyer = who === '드롭십' && job.type !== 'cp' ? ' ' + ((data.channelTags || {})[job.ch] || M.CHANNEL[job.ch] || job.ch) : '';
+        // 드롭십 DR 은 한 파일로 합치지 않고 바이어-국가별로 나눈다: '드롭십 DR JN HARPER-CANADA 카톤마크 (…).pdf'
+        const buyer = who === '드롭십' && job.type !== 'cp' ? ' ' + M.buyerLabel(data, items.find(x => x.id === job.id) || job) : '';
         const name = who + (job.type === 'cp' ? ` ${job.len}Y CP` : ' DR' + buyer);
         const k = kinds.get(name) || {mark: [], cpn: [], order: [who === '본선적' ? 0 : who === '드롭십' ? 1 : 2, job.type === 'cp' ? job.len : 999, buyer]};
         k.mark.push(...parts.mark); if (parts.cpn) k.cpn.push(...parts.cpn);
