@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-97ead5d9">
+<meta name="build" content="dr-30d38013">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -509,12 +509,12 @@ details{margin:6px 0}
     S1.x.forEach(x => andoverCaseCell(p, x, c, barcodes));
     return p;
   });
-  // 묶음(letter)이 바뀌면 새 장. 한 장 = 2줄 x 2칸
-  function andoverCpnPages(cells, barcodes) {
+  // 묶음(letter)이 바뀌면 새 장. 한 장 = 2줄 x 2칸. together(드롭십 1EA): 묶음이 달라도 한 장에 A·B·C·D 를 모은다
+  function andoverCpnPages(cells, barcodes, together) {
     const pages = [];
     let p = null, n = 0, letter = null;
     for (const c of cells) {
-      if (!p || n === 4 || c.letter !== letter) { p = page(A4W, A4H); pages.push(p); n = 0; letter = c.letter; }
+      if (!p || n === 4 || (!together && c.letter !== letter)) { p = page(A4W, A4H); pages.push(p); n = 0; letter = c.letter; }
       andoverCpnCell(p, S2.x[n % 2], S2_TOP + Math.floor(n / 2) * S2.pitch, c, barcodes);
       n++;
     }
@@ -525,11 +525,11 @@ details{margin:6px 0}
     R_CELLS.forEach(([col, row]) => rileyCaseCell(p, R.x0 + col * R.CUT_W, R.y0 + row * R.CUT_H, c, barcodes));
     return p;
   });
-  function rileyCpnPages(cells) {
+  function rileyCpnPages(cells, barcodes, together) {
     const pages = [];
     let p = null, n = 0, group = null;
     for (const c of cells) {
-      if (!p || n === 4 || c.n !== group) { p = page(A4W, A4H); pages.push(p); n = 0; group = c.n; }
+      if (!p || n === 4 || (!together && c.n !== group)) { p = page(A4W, A4H); pages.push(p); n = 0; group = c.n; }
       const [col, row] = R_CELLS[n];
       rileyCpnCell(p, R.x0 + col * R.CUT_W, R.y0 + row * R.CUT_H, c);
       n++;
@@ -2217,8 +2217,10 @@ details{margin:6px 0}
   const today = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const caseMarkPages = (job, cartons) => (job.brand === 'ANDOVER' ? L.andoverCasePages : L.rileyCasePages)(cartons, data.barcodes);
   // 본사에 보내는 서류. 본사에서 바로 출력하도록 종류(본선적·드롭십·어드밴스)와 필장별 파일로 나눈다
+  // 드롭십 오더수량 1EA 는 카톤넘버 A·B·C(·D) 를 한 장의 A4 에 모아 뽑는다 (본선적·어드밴스, 2EA 이상은 묶음마다 새 장)
+  const cpnTogether = job => job.ch !== 'MAIN' && job.ch !== 'ADV' && job.groups.length > 1 && job.groups.every(g => g.count === 1);
   const caseParts = job => ({pack: casePacking(job), mark: caseMarkPages(job, M.caseCartons(data, job)),
-    cpn: (job.brand === 'ANDOVER' ? L.andoverCpnPages : L.rileyCpnPages)(M.caseCpn(job), data.barcodes)});
+    cpn: (job.brand === 'ANDOVER' ? L.andoverCpnPages : L.rileyCpnPages)(M.caseCpn(job), data.barcodes, cpnTogether(job))});
   function labelCase(job) {
     const R = M.ranges(job);
     modal(`<h3>라벨 프린터 출력</h3>${job.groups.map((g, i) => `<label class="pick"><input type="checkbox" data-pick="${i}" checked> 묶음 ${M.letter(i)} · ${R[i].start} ~ ${R[i].end}</label>`).join('')}` +
