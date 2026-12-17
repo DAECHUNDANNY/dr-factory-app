@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-27517f47">
+<meta name="build" content="dr-e54d76e6">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -117,6 +117,10 @@ details{margin:6px 0}
 .keys button{border:1px solid #c3c8d4;border-radius:10px;padding:14px;font-size:24px;font-weight:700;background:#f7f8fa}
 .files{margin:0 0 6px 18px;word-break:break-all}
 #modal .box.wide{max-width:860px;padding:12px}
+#modal .box.pk{display:flex;flex-direction:column;max-height:94vh;max-height:94dvh;overflow:hidden}#modal .box.pk h3{margin-bottom:4px;flex:none}#modal .box.pk h3 small{font-weight:400;font-size:12px;margin-left:6px}
+#modal .box.pk .zbar{flex:none;margin:2px 0 6px}#modal .box.pk .sheets{flex:1;min-height:120px;max-height:none}
+.pkact{flex:none;display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px;margin-top:10px}.pkact .btn{margin:0;padding:8px 4px;min-height:58px;font-size:15px;line-height:1.25;display:flex;flex-direction:column;align-items:center;justify-content:center;word-break:keep-all}.pkact .btn small{font-size:11px;margin-top:2px}
+#modal .box.pk .pkclose{flex:none;margin-top:8px;padding:10px}
 .sheets{overflow:auto;max-height:68vh;touch-action:pan-x pan-y pinch-zoom}.sheets canvas{display:block;width:100%;height:auto;border:1px solid #999;margin-bottom:8px}.sheets canvas{width:calc(var(--z,100)*1%);max-width:none}.sheets{touch-action:pan-x pan-y}.zbar{display:flex;gap:8px;align-items:center;margin:4px 0 8px}.zbar button{min-height:44px;min-width:56px;border:1px solid #999;border-radius:8px;background:#fff;font-size:20px;font-weight:700}.zbar span{min-width:52px;text-align:center;font-weight:700}
 #toast{position:fixed;left:12px;right:12px;bottom:76px;background:#14213d;color:#fff;border-radius:10px;padding:12px 14px;display:none;z-index:30;text-align:center;pointer-events:none}
 #toast.on{display:block}
@@ -2306,14 +2310,13 @@ details{margin:6px 0}
   function packingView(sheets, back, fname) {
     P.number(sheets);
     const name = fname || 'PACKING LIST.pdf';
-    modal('<h3>패킹리스트 ' + sheets.length + '쪽 (A4)</h3>' +
+    modal('<h3>패킹리스트 ' + sheets.length + '쪽 (A4) <small class="lbl">두 손가락으로도 확대</small></h3>' +
       '<div class="zbar"><button data-m="zout" aria-label="줄이기">－</button><span id="zval">100%</span><button data-m="zin" aria-label="키우기">＋</button><button data-m="zfit">맞춤</button></div>' +
       '<div class="sheets" tabindex="0" role="region" aria-label="패킹리스트 쪽"></div>' +
-      '<p class="lbl">＋ − 단추나 두 손가락으로 키웁니다 · 밀어서 이동</p>' +
-      '<button class="btn k wide" data-m="share">카톡으로 보내기 (PDF)</button>' +
-      '<button class="btn g wide" data-m="save">PDF 다운로드 (공장 PC 로 옮겨 인쇄)</button>' +
-      '<button class="btn soft wide" data-m="print">A4 바로 인쇄</button>' +
-      '<button class="btn off wide" data-m="x">닫기</button>', async m => {
+      '<div class="pkact"><button class="btn k" data-m="share">카톡으로<br>보내기</button>' +
+      '<button class="btn g" data-m="save">PDF 다운로드<small>공장 PC 인쇄용</small></button>' +
+      '<button class="btn soft" data-m="print">A4<br>바로 인쇄</button></div>' +
+      '<button class="btn off wide pkclose" data-m="x">닫기</button>', async m => {
       const file = () => pdfFile(name, Pdf.build(sheets.map(P.toPage), data.barcodes));
       if (m === 'zin') return zoomTo(zoom * 1.4);
       if (m === 'zout') return zoomTo(zoom / 1.4);
@@ -2324,7 +2327,7 @@ details{margin:6px 0}
       close(); if (back) back();
     });
     const area = $('#modal .sheets');
-    $('#modal .box').classList.add('wide');
+    $('#modal .box').classList.add('wide', 'pk');
     sheets.forEach(c => area.appendChild(c));
     let zoom = 100;
     function zoomTo(z, cx, cy) {                  // 보던 가운데(없으면 화면 가운데)를 그대로 두고 키운다
