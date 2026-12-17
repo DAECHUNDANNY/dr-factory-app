@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-30d38013">
+<meta name="build" content="dr-e2be020a">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -2539,8 +2539,10 @@ details{margin:6px 0}
         const parts = job.type === 'cp' ? caseParts(job) : dropParts(job, M.closedBoxes(job));
         pack.push(...parts.pack);
         const who = job.ch === 'MAIN' ? '본선적' : job.ch === 'ADV' ? '어드밴스' : '드롭십';
-        const name = who + (job.type === 'cp' ? ` ${job.len}Y CP` : ' DR');
-        const k = kinds.get(name) || {mark: [], cpn: [], order: [who === '본선적' ? 0 : who === '드롭십' ? 1 : 2, job.type === 'cp' ? job.len : 999]};
+        // 드롭십 DR 은 한 파일로 합치지 않고 바이어(채널)별로 나눈다: '드롭십 DR JN 카톤마크 (…).pdf'
+        const buyer = who === '드롭십' && job.type !== 'cp' ? ' ' + ((data.channelTags || {})[job.ch] || M.CHANNEL[job.ch] || job.ch) : '';
+        const name = who + (job.type === 'cp' ? ` ${job.len}Y CP` : ' DR' + buyer);
+        const k = kinds.get(name) || {mark: [], cpn: [], order: [who === '본선적' ? 0 : who === '드롭십' ? 1 : 2, job.type === 'cp' ? job.len : 999, buyer]};
         k.mark.push(...parts.mark); if (parts.cpn) k.cpn.push(...parts.cpn);
         kinds.set(name, k);
       }
@@ -2549,7 +2551,7 @@ details{margin:6px 0}
       const tag = `${M.BRAND[g.brand]} ${g.orders.join(', ')} ${chosen.size === channels.length ? '전체' : names.join(', ')}`;
       const skipped = rows.length - pick.length;
       const files = [pdfFile(`PACKING LIST (${tag}).pdf`, Pdf.build(P.number(pack).map(P.toPage), data.barcodes))];
-      for (const [name, k] of [...kinds].sort((a, b) => a[1].order[0] - b[1].order[0] || a[1].order[1] - b[1].order[1])) {
+      for (const [name, k] of [...kinds].sort((a, b) => a[1].order[0] - b[1].order[0] || a[1].order[1] - b[1].order[1] || (a[1].order[2] < b[1].order[2] ? -1 : a[1].order[2] > b[1].order[2] ? 1 : 0))) {
         if (k.mark.length) files.push(pdfFile(`${name} 카톤마크 (${tag}).pdf`, Pdf.build(k.mark, data.barcodes)));
         if (k.cpn.length) files.push(pdfFile(`${name} 카톤넘버 (${tag}).pdf`, Pdf.build(k.cpn, data.barcodes)));
       }
