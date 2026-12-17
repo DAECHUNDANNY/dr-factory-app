@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-41f02a66">
+<meta name="build" content="dr-cd1eb56a">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -120,6 +120,17 @@ details{margin:6px 0}
 .sheets{overflow:auto;max-height:68vh;touch-action:pan-x pan-y pinch-zoom}.sheets canvas{display:block;width:100%;height:auto;border:1px solid #999;margin-bottom:8px}.sheets.zoom canvas{width:230%;max-width:none}
 #toast{position:fixed;left:12px;right:12px;bottom:76px;background:#14213d;color:#fff;border-radius:10px;padding:12px 14px;display:none;z-index:30;text-align:center;pointer-events:none}
 #toast.on{display:block}
+#upov{position:fixed;inset:0;z-index:40;background:#0d1730;color:#fff;display:flex;flex-direction:column;align-items:center;padding:6vh 22px 24px;text-align:center;overflow:auto;overscroll-behavior:contain}
+#upov>*{flex:none}#upov h2{margin:18px 0 10px;font-size:30px}#upov p{font-size:18px;line-height:1.55;margin:12px 0}#upov small{color:#aeb8d0;font-size:14px;margin-top:10px}
+.upspin{width:110px;height:110px;border-radius:50%;border:14px solid rgba(255,255,255,.16);border-top-color:#ffb000;border-right-color:#ffb000;animation:upr .9s linear infinite}@keyframes upr{to{transform:rotate(360deg)}}
+.upwarn{background:#e8590c;font-size:26px;font-weight:900;border-radius:14px;padding:10px 24px;animation:upb 1.2s ease-in-out infinite}@keyframes upb{50%{transform:scale(1.06)}}
+.upbar{width:100%;max-width:360px;height:14px;border-radius:7px;background:rgba(255,255,255,.18);overflow:hidden;margin:6px 0 10px}.upbar span{display:block;height:100%;background:#ffb000;transition:width .3s}
+.uplist{width:100%;max-width:360px;list-style:none;padding:0;margin:4px 0}.uplist li{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid rgba(255,255,255,.14);text-align:left;font-size:15px}
+.uplist i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.4);font-style:normal;font-weight:900;line-height:18px;text-align:center}.uplist li.ok i{background:#1d8f50;border-color:#1d8f50}.uplist li.now i{border-color:#ffb000}
+.uplist span{flex:1}.uplist em{flex:none;font-style:normal;color:#aeb8d0;font-size:13px}
+.upmark{width:110px;height:110px;border-radius:50%;background:#1d8f50;font-size:68px;font-weight:900;line-height:110px}#upov.fail .upmark{background:#c8102e}#upov.ok{background:#0f3d27}
+#upov button{margin-top:14px;min-height:48px;width:100%;max-width:360px;border:2px solid rgba(255,255,255,.5);border-radius:12px;background:transparent;color:#fff;font-size:16px;font-weight:700}#upov button.upbig{min-height:64px;border:0;background:#fff;color:#14213d;font-size:22px;font-weight:900}#upov [hidden]{display:none}
+.card.notup{border-color:#c8102e;background:#fde8e6}.notup b{color:#a50e26}.notup button{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--touch);margin-top:8px;padding:8px 10px;border:0;border-radius:10px;background:#c8102e;color:#fff;font-size:14px;font-weight:700;text-align:left}.notup span{flex:1}.notup em{flex:none;font-style:normal}
 </style>
 </head>
 <body>
@@ -1845,42 +1856,88 @@ details{margin:6px 0}
     return btoa(text);
   };
   let uploading = false;
+  // 올리는 동안은 화면 전체로 알린다 (프리컷 앱과 같은 방식). 다 올라가야 '올렸습니다'
+  const PEND = 'dr_pending';                 // 눌렀지만 아직 다 못 올린 오더 {묶음 key: 이름}. 앱을 껐다 켜도 첫 화면에 남는다
+  const pend = (key, name) => { const p = LS.get(PEND, {}); if (name) p[key] = name; else delete p[key]; LS.set(PEND, p); };
+  let upov = null, upTimer = 0, upLock = null;   // upov: {phase:'run'|'ok'|'fail', files, done, cur, error, t0, small, retry}
+  const upSec = () => Math.round((Date.now() - upov.t0) / 1000);
+  function upWake() {                        // 화면이 꺼지지 않게. 다른 앱에 다녀오면 풀리므로 다시 잡는다
+    if (!uploading || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
+    navigator.wakeLock.request('screen').then(l => { if (!uploading) return l.release(); if (upLock) upLock.release().catch(() => {}); upLock = l; }).catch(() => {});
+  }
+  function upShow(files, done, retry) {
+    upov = {phase: 'run', files, done, cur: 0, error: '', t0: Date.now(), small: false, retry};
+    clearInterval(upTimer);
+    upTimer = setInterval(() => {
+      if (!upov) return;
+      const t = $('#upsec'); if (t) t.textContent = `${upSec()}초 지남`;
+      const b = $('#upov [data-u=small]'); if (b && upSec() >= 30) b.hidden = false;   // 너무 오래 걸리면 빠져나갈 길
+    }, 1000);
+    upWake(); upPaint();
+  }
+  function upStop() { clearInterval(upTimer); if (upLock) upLock.release().catch(() => {}); upLock = null; }
+  function upClose() { upStop(); upov = null; const b = $('#upov'); if (b) b.remove(); }
+  function upPaint() {
+    let box = $('#upov');
+    if (!upov || upov.small) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.id = 'upov'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-live', 'assertive'); document.body.appendChild(box); }
+    const {phase, files, done} = upov;
+    const list = `<ul class="uplist">${files.map((f, i) => `<li class="${done.has(i) ? 'ok' : upov.cur === i && phase === 'run' ? 'now' : ''}"><i>${done.has(i) ? '✔' : ''}</i><span>${esc(f.name.replace(/ \(.*\)\.pdf$/, '').replace(/\.pdf$/, ''))}</span><em>${done.has(i) ? '올림' : phase === 'fail' ? '안 올라감' : upov.cur === i ? '올리는 중' : '대기'}</em></li>`).join('')}</ul>`;
+    box.className = phase;
+    box.innerHTML = phase === 'run'
+      ? `<div class="upspin"></div><h2>본사에 올리는 중</h2><div class="upwarn">화면·앱을 끄지 마세요</div>
+         <p>"다 올렸습니다" 가 나올 때까지<br>이 화면 그대로 기다려 주세요</p>
+         <div class="upbar"><span style="width:${Math.max(6, done.size / files.length * 100)}%"></span></div>${list}
+         <small id="upsec">${upSec()}초 지남</small><button data-u="small"${upSec() >= 30 ? '' : ' hidden'}>화면 접기 (앱은 켜 두세요)</button>`
+      : phase === 'ok'
+      ? `<div class="upmark">✔</div><h2>본사에 다 올렸습니다</h2><p>이제 화면을 꺼도 됩니다</p>${list}<button class="upbig" data-u="close">확인</button>`
+      : `<div class="upmark">!</div><h2>아직 다 못 올렸습니다</h2><p>${esc(upov.error)}</p>${list}
+         <button class="upbig" data-u="retry">↻ 다시 올리기</button><button data-u="later">나중에 올리기</button>
+         <small>나중에 올리려면 첫 화면의 빨간 버튼을 누르세요</small>`;
+  }
   // place: {year, month, folder}. 올리다 끊기면 다시 누를 때 남은 것만 올린다
-  function sendBox(files, place, note, sent) {
+  function sendBox(files, place, note, sent, key) {
     const done = new Set();
-    const paint = () => {
-      modal(`<h3>본사발송</h3><p class="lbl">드라이브 저장 위치: ${esc(place.year)}년 › ${esc(place.month)}월 › ${esc(place.folder)}</p>` +
-        `<ul class="files">${files.map((f, i) => `<li>${done.has(i) ? '✔ ' : ''}${esc(f.name)} <small>${comma(Math.ceil(f.size / 1024))}KB</small></li>`).join('')}</ul>` +
-        `<p class="lbl" id="upState">${esc(note || '')}</p>` +
-        '<button class="btn wide" data-m="up">본사발송</button><button class="btn g wide" data-m="save">파일 저장</button><button class="btn off wide" data-m="x">닫기</button>', async m => {
-        if (m === 'save') return files.forEach(download);
-        if (m !== 'up') return uploading ? toast('올리는 중입니다') : close();
-        if (uploading) return;
-        if (!cfg.url || !cfg.code) return toast('설정에서 주소와 받기 코드를 넣으세요');
-        if (!navigator.onLine) return toast('인터넷이 연결되면 다시 눌러 주세요');
-        uploading = true;
-        const state = () => $('#upState');
-        try {
-          for (let i = 0; i < files.length; i++) {
-            if (done.has(i)) continue;
-            if (state()) state().textContent = `올리는 중 ${done.size + 1}/${files.length} · 창을 닫지 마세요`;
-            const last = done.size === files.length - 1 ? {keep: files.map(f => f.name)} : {};   // 마지막 파일에서 옛 파일 정리·수정 횟수 기록
-            const r = await api({action: 'savedoc', ...place, ...last, name: files[i].name, data: await base64(files[i])});
-            if (!r.ok) throw new Error(r.error === '알 수 없는 요청' ? '본사 시트 스크립트를 새 버전으로 배포해야 합니다' : r.error);
-            done.add(i);
-            const li = document.querySelectorAll('#modal .files li')[i];
-            if (li) li.insertAdjacentText('afterbegin', '✔ ');
-          }
-          uploading = false;
-          sent();
-        } catch (e) {
-          uploading = false;
-          if (state()) state().textContent = `${done.size}/${files.length} 저장됨. 실패: ${e.name === 'SyntaxError' ? '서버 응답 오류' : e.message}. 다시 [본사발송] 을 누르세요`;
-          toast('본사발송에 실패했습니다');
+    const up = async () => {
+      if (uploading) return;
+      pend(key, place.folder);
+      if (!cfg.url || !cfg.code) return toast('설정에서 주소와 받기 코드를 넣으세요');
+      if (!navigator.onLine) return toast('인터넷이 연결되면 다시 눌러 주세요');
+      uploading = true;
+      upShow(files, done, up);
+      try {
+        for (let i = 0; i < files.length; i++) {
+          if (done.has(i)) continue;
+          if (upov) { upov.cur = i; upPaint(); }
+          const last = done.size === files.length - 1 ? {keep: files.map(f => f.name)} : {};   // 마지막 파일에서 옛 파일 정리·수정 횟수 기록
+          const r = await api({action: 'savedoc', ...place, ...last, name: files[i].name, data: await base64(files[i])});
+          if (!r.ok) throw new Error(r.error === '알 수 없는 요청' ? '본사 시트 스크립트를 새 버전으로 배포해야 합니다' : r.error);
+          done.add(i);
+          const li = document.querySelectorAll('#modal .files li')[i];
+          if (li) li.insertAdjacentText('afterbegin', '✔ ');
         }
-      });
+        uploading = false; upStop(); pend(key);
+        if (upov) Object.assign(upov, {phase: 'ok', small: false});
+        upPaint(); buzz('ok');
+        sent();
+      } catch (e) {
+        uploading = false; upStop();
+        const why = e.name === 'SyntaxError' ? '서버 응답 오류' : e.name === 'TypeError' ? '인터넷 연결이 끊겼습니다' : e.message;
+        if (upov) Object.assign(upov, {phase: 'fail', small: false, error: why});
+        upPaint(); buzz('no');
+        const state = $('#upState');
+        if (state) state.textContent = `${done.size}/${files.length} 저장됨. 실패: ${why}. 다시 [본사발송] 을 누르세요`;
+      }
     };
-    paint();
+    modal(`<h3>본사발송</h3><p class="lbl">드라이브 저장 위치: ${esc(place.year)}년 › ${esc(place.month)}월 › ${esc(place.folder)}</p>` +
+      `<ul class="files">${files.map(f => `<li>${esc(f.name)} <small>${comma(Math.ceil(f.size / 1024))}KB</small></li>`).join('')}</ul>` +
+      `<p class="lbl" id="upState">${esc(note || '')}</p>` +
+      '<button class="btn wide" data-m="up">본사발송</button><button class="btn g wide" data-m="save">파일 저장</button><button class="btn off wide" data-m="x">닫기</button>', m => {
+      if (m === 'save') return files.forEach(download);
+      if (m === 'up') return up();
+      if (uploading) return toast('올리는 중입니다');
+      close();
+    });
   }
 
   // ---------------------------------------------------------------- 그리기
@@ -2007,6 +2064,10 @@ details{margin:6px 0}
       return `<section><div class="datehead">${head}<span class="lbl">작업 ${done}/${items.length} 완료</span></div>${sums}${progress(done, items.length)}${rows.map(r => orderCard(r.g)).join('')}</section>`;
     }).join('') + hint || '<p class="lbl">해당하는 오더가 없습니다.</p>';
   }
+  function notUp() {
+    const p = LS.get(PEND, {}), list = Object.keys(p).filter(k => allGroups().some(g => g.key === k));
+    return !list.length ? '' : `<div class="card notup"><b>⚠ 본사에 아직 안 올라간 오더 ${list.length}개</b>${list.slice(-4).reverse().map(k => `<button data-a="reup" data-key="${esc(k)}"><span>${esc(p[k])}</span><em>지금 올리기 →</em></button>`).join('')}</div>`;
+  }
   function viewHome() {
     if (!data) return bar('DR 공장', '케이스팩 · 드롭십 DR') + `<main><div class="card"><b>자료가 없습니다</b><p class="lbl">설정에서 주소와 받기 코드를 넣거나, 본사가 준 자료 파일을 여세요.</p></div><button class="btn wide" data-a="settings">설정 열기</button></main>`;
     const tabs = [['', '전체'], ['대기', '대기'], ['작업 중', '작업 중'], [DONE, DONE]].map(([k, t]) => `<button class="seg ${stateTab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('');
@@ -2014,7 +2075,7 @@ details{margin:6px 0}
     const pastBtn = pastGroups.length ? `<button class="chip ${showPast ? 'hit' : ''}" data-a="past">${showPast ? '← 지금 작업' : '지난 선적 ' + pastGroups.length}</button>` : '';
     const notes = data.notes && data.notes.length ? `<details><summary>자료 알림 ${data.notes.length}건</summary>${data.notes.map(n => `<div class="lbl">${esc(n)}</div>`).join('')}</details>` : '';
     return bar('DR 공장', `자료 ${data.made} · 오더리스트 ${data.source}`) +
-      `<main>${statusStrip()}<div class="row between"><div class="row">${showPast ? '<b>지난 선적 (최근 6개월 출고) · 라벨 다시 뽑기</b>' : tabs}</div></div><div class="row">${brands}${pastBtn}<input id="q" placeholder="오더번호·CP·PO 검색" value="${esc(query)}"></div>${notes}<div id="list">${cards()}</div></main>`;
+      `<main>${notUp()}${statusStrip()}<div class="row between"><div class="row">${showPast ? '<b>지난 선적 (최근 6개월 출고) · 라벨 다시 뽑기</b>' : tabs}</div></div><div class="row">${brands}${pastBtn}<input id="q" placeholder="오더번호·CP·PO 검색" value="${esc(query)}"></div>${notes}<div id="list">${cards()}</div></main>`;
   }
   // 오더 안의 작업 바꾸기
   const groupNow = () => allGroups().find(g => g.key === view.key);
@@ -2459,7 +2520,7 @@ details{margin:6px 0}
         pick.forEach(({job}) => { save(job, true); clearTimeout(pushTimers[job.id]); push(job); });
         close(); render();
         toast(`${pick.length}건 본사에 저장했습니다${markDone ? ' · ' + DONE : ''}`, 'ok');
-      });
+      }, g.key);
     });
   }
   function labelDrop(job) {
@@ -2506,6 +2567,7 @@ details{margin:6px 0}
   const home = () => { view = {name: 'home'}; render(); };
 
   const actions = {
+    reup: d => { view = {name: 'order', key: d.key}; history.pushState({}, ''); render(); sendHQ(); },
     home: () => history.state ? history.back() : home(),
     chrome: () => { location.href = M.chromeUrl(navigator.userAgent, location.href); },
     copyUrl: () => {
@@ -2692,6 +2754,14 @@ details{margin:6px 0}
   function confirmWarn(title, options) { buzz('warn'); choose(title, options); }
 
   document.addEventListener('click', e => {
+    const u = e.target.closest('#upov [data-u]');
+    if (u) {
+      const a = u.dataset.u, again = upov && upov.retry;
+      if (a === 'small') { upov.small = true; return upPaint(); }
+      if (a === 'retry') return again();
+      if (a === 'later') close();
+      return upClose();
+    }
     const m = e.target.closest('#modal [data-m]');
     if (m) { if (modalDo) modalDo(m.dataset.m); return; }
     const el = e.target.closest('[data-a]');
@@ -2715,6 +2785,11 @@ details{margin:6px 0}
     } catch (err) { toast('불러오지 못했습니다: ' + err.message); }
   });
   window.addEventListener('popstate', () => {
+    if (upov) {                                       // 올리는 동안 뒤로 가기는 막고, 끝난 안내만 닫는다
+      history.pushState({}, '');
+      if (uploading) { upov.small = false; return upPaint(); }
+      return upClose();
+    }
     if ($('#modal').className) { close(); history.pushState({}, ''); return; }
     if (view.name === 'cp' || view.name === 'dr') { view = {name: 'order', key: view.key}; return render(); }
     home();
@@ -2722,7 +2797,8 @@ details{margin:6px 0}
   const flush = () => Object.values(jobs).filter(j => j.dirty && !j.conflict).forEach(j => push(j));
   window.addEventListener('online', flush);
   // 앱을 닫거나 다른 앱으로 넘어가면 4초 기다리지 않고 바로 올린다 (태블릿에서 저장 직후 앱을 닫는 경우)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else upWake(); });
+  window.addEventListener('beforeunload', e => { if (uploading) { e.preventDefault(); e.returnValue = ''; } });
 
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';   // 뒤로 갈 때 화면 위치는 앱이 정한다
   (async function start() {
