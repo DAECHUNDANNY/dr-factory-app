@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-cd1eb56a">
+<meta name="build" content="dr-5ef229f5">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -117,7 +117,7 @@ details{margin:6px 0}
 .keys button{border:1px solid #c3c8d4;border-radius:10px;padding:14px;font-size:24px;font-weight:700;background:#f7f8fa}
 .files{margin:0 0 6px 18px;word-break:break-all}
 #modal .box.wide{max-width:860px;padding:12px}
-.sheets{overflow:auto;max-height:68vh;touch-action:pan-x pan-y pinch-zoom}.sheets canvas{display:block;width:100%;height:auto;border:1px solid #999;margin-bottom:8px}.sheets.zoom canvas{width:230%;max-width:none}
+.sheets{overflow:auto;max-height:68vh;touch-action:pan-x pan-y pinch-zoom}.sheets canvas{display:block;width:100%;height:auto;border:1px solid #999;margin-bottom:8px}.sheets canvas{width:calc(var(--z,100)*1%);max-width:none}.sheets{touch-action:pan-x pan-y}.zbar{display:flex;gap:8px;align-items:center;margin:4px 0 8px}.zbar button{min-height:44px;min-width:56px;border:1px solid #999;border-radius:8px;background:#fff;font-size:20px;font-weight:700}.zbar span{min-width:52px;text-align:center;font-weight:700}
 #toast{position:fixed;left:12px;right:12px;bottom:76px;background:#14213d;color:#fff;border-radius:10px;padding:12px 14px;display:none;z-index:30;text-align:center;pointer-events:none}
 #toast.on{display:block}
 #upov{position:fixed;inset:0;z-index:40;background:#0d1730;color:#fff;display:flex;flex-direction:column;align-items:center;padding:6vh 22px 24px;text-align:center;overflow:auto;overscroll-behavior:contain}
@@ -2293,20 +2293,59 @@ details{margin:6px 0}
     $('#pagecss').textContent = `@page{size:${lab.w}mm ${lab.h}mm;margin:0}@media print{#printArea img{width:${lab.w}mm;height:${lab.h - 0.4}mm}}`;
     window.print();
   }
-  // 패킹리스트를 화면에서 본다. 누르면 크게 (옆으로 밀어 보기)
-  function packingView(sheets, back) {
+  // 패킹리스트를 화면에서 본다. 확대는 [－][＋][맞춤] 단추나 두 손가락으로 (눌러도 저절로 커지지 않는다)
+  // 보내기: 카톡 · PDF 다운로드(공장 PC 로 옮겨 인쇄) · A4 바로 인쇄
+  function packingView(sheets, back, fname) {
     P.number(sheets);
-    modal('<h3>패킹리스트</h3><p class="lbl">누르면 크게 · 다시 누르면 화면에 맞춤</p><div class="sheets" tabindex="0" role="region" aria-label="패킹리스트 쪽"></div><button class="btn off wide" data-m="x">닫기</button>', () => { close(); if (back) back(); });
+    const name = fname || 'PACKING LIST.pdf';
+    modal('<h3>패킹리스트 ' + sheets.length + '쪽 (A4)</h3>' +
+      '<div class="zbar"><button data-m="zout" aria-label="줄이기">－</button><span id="zval">100%</span><button data-m="zin" aria-label="키우기">＋</button><button data-m="zfit">맞춤</button></div>' +
+      '<div class="sheets" tabindex="0" role="region" aria-label="패킹리스트 쪽"></div>' +
+      '<p class="lbl">＋ − 단추나 두 손가락으로 키웁니다 · 밀어서 이동</p>' +
+      '<button class="btn k wide" data-m="share">카톡으로 보내기 (PDF)</button>' +
+      '<button class="btn g wide" data-m="save">PDF 다운로드 (공장 PC 로 옮겨 인쇄)</button>' +
+      '<button class="btn soft wide" data-m="print">A4 바로 인쇄</button>' +
+      '<button class="btn off wide" data-m="x">닫기</button>', async m => {
+      const file = () => pdfFile(name, Pdf.build(sheets.map(P.toPage), data.barcodes));
+      if (m === 'zin') return zoomTo(zoom * 1.4);
+      if (m === 'zout') return zoomTo(zoom / 1.4);
+      if (m === 'zfit') return zoomTo(100);
+      if (m === 'share') return void send([file()]);
+      if (m === 'save') { download(file()); return toast('다운로드 폴더에 저장했습니다. 공장 PC 로 옮겨 A4 로 인쇄하세요', 'ok'); }
+      if (m === 'print') return printSheets(sheets);
+      close(); if (back) back();
+    });
     const area = $('#modal .sheets');
     $('#modal .box').classList.add('wide');
     sheets.forEach(c => area.appendChild(c));
-    area.onclick = e => {                        // 누른 곳을 가운데 두고 키운다·줄인다 (딴 데로 튀지 않게)
-      const r = area.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let zoom = 100;
+    function zoomTo(z, cx, cy) {                  // 보던 가운데(없으면 화면 가운데)를 그대로 두고 키운다
+      z = Math.max(100, Math.min(400, z));
+      const r = area.getBoundingClientRect(), x = cx === undefined ? r.width / 2 : cx - r.left, y = cy === undefined ? r.height / 2 : cy - r.top;
       const fx = (area.scrollLeft + x) / area.scrollWidth, fy = (area.scrollTop + y) / area.scrollHeight;
-      area.classList.toggle('zoom');
-      area.scrollLeft = fx * area.scrollWidth - x;
-      area.scrollTop = fy * area.scrollHeight - y;
-    };
+      zoom = z; area.style.setProperty('--z', Math.round(z));
+      const t = $('#zval'); if (t) t.textContent = Math.round(z) + '%';
+      area.scrollLeft = fx * area.scrollWidth - x; area.scrollTop = fy * area.scrollHeight - y;
+    }
+    const pts = new Map(); let d0 = 0, z0 = 100;
+    const dist = () => { const [p, q] = [...pts.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
+    area.addEventListener('pointerdown', e => { pts.set(e.pointerId, {x: e.clientX, y: e.clientY}); if (pts.size === 2) { d0 = dist(); z0 = zoom; } });
+    area.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (pts.size === 2 && d0) { const [p, q] = [...pts.values()]; zoomTo(z0 * dist() / d0, (p.x + q.x) / 2, (p.y + q.y) / 2); }
+    });
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) d0 = 0; };
+    area.addEventListener('pointerup', up); area.addEventListener('pointercancel', up);
+  }
+  // A4 그대로 인쇄 창을 띄운다
+  async function printSheets(sheets) {
+    toast('인쇄 준비 중…', 'info');
+    const area = $('#printArea');
+    area.innerHTML = sheets.map(c => `<img src="${c.toDataURL('image/jpeg', 0.92)}">`).join('');
+    await Promise.all([...area.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+    $('#pagecss').textContent = '@page{size:210mm 297mm;margin:0}@media print{#printArea img{width:210mm;height:296.6mm}}';
+    window.print();
   }
 
   // ---------------------------------------------------------------- 묶음 상세 (디자인-컬러)
@@ -2491,7 +2530,7 @@ details{margin:6px 0}
         if (!document.querySelector('[name=why]:checked')) return toast('수정 사유를 고르세요');
       }
       const reason = revised && m === 'ok' ? document.querySelector('[name=why]:checked').value : '';
-      if (m === 'view') return packingView([].concat(...pick.map(({job}) => job.type === 'cp' ? casePacking(job) : dropPacking(job, M.closedBoxes(job)))), sendHQ);
+      if (m === 'view') return packingView([].concat(...pick.map(({job}) => job.type === 'cp' ? casePacking(job) : dropPacking(job, M.closedBoxes(job)))), sendHQ, `PACKING LIST ${M.BRAND[g.brand]} ${g.orders.join(', ')}.pdf`);
       const markDone = $('#markDone').checked;
       const pack = [], kinds = new Map();               // 종류(본선적/드롭십/어드밴스 · 필장) -> {mark, cpn, order}
       for (const {job} of pick) {
@@ -2660,11 +2699,11 @@ details{margin:6px 0}
     viewPacking: (d, job) => {
       if (job.type === 'cp') {
         const why = M.checkCase(job, []).errors.concat(clashes(job))[0];
-        return why ? toast(why) : packingView(casePacking(job));
+        return why ? toast(why) : packingView(casePacking(job), null, `PACKING LIST ${job.order}.pdf`);
       }
       const boxes = job.boxes.filter(b => Object.keys(b.items).length).sort((a, b) => (a.no || 1e9) - (b.no || 1e9));
       if (!boxes.length) return toast('담은 박스가 없습니다');
-      packingView(dropPacking(job, boxes));                // 번호를 넣기 전에도 볼 수 있다
+      packingView(dropPacking(job, boxes), null, `PACKING LIST ${job.order}.pdf`);                // 번호를 넣기 전에도 볼 수 있다
     },
     // 드롭십
     box: d => { sel = d.id; render(); },
