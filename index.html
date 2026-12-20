@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-e54d76e6">
+<meta name="build" content="dr-09bcb88d">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -816,7 +816,9 @@ details{margin:6px 0}
     (!c.new ? ' (취소)' : !c.old ? ' (추가)' : c.new > c.old ? ' (증가)' : ' (감소)');
   // ---------------------------------------------------------------- 카톤번호 자동 부여
   // SR 패킹리스트(2025~2026)에서 가장 많이 쓴 시작 번호. 같은 선적(브랜드 + 본선적 날짜) 안에서는 절대 겹치지 않게 한다.
-  const START = {ANDOVER: {main: 7001, drop: 4001}, RILEY: {main: 8001, drop: 5001}};
+  // 큰 범위 (SR 2026 실측): ROT 1~99 · 본선적 DR 101~ · 드롭십 4001~ · 케이스팩 5001~8999(천 단위 블록, 오더 순서대로 x001·x201…)
+  // 마코워(mk): 같은 오더의 앤도버 본선적 케이스팩 바로 뒤 x01 (같은 천 블록). 예) 케이스팩 7001~7115 → 마코워 DR 7201~, 20M 그 뒤, 케이스팩 다음 x01
+  const START = {ANDOVER: {main: 7001, drop: 4001, mk: 5001}, RILEY: {main: 8001, drop: 5001, mk: 5001}};
   const next01 = n => n + ((101 - (n % 100)) % 100);        // n 이상에서 끝 두 자리 01
   const next1 = n => n + ((11 - (n % 10)) % 10);            // n 이상에서 끝자리 1
   const shipKey = (data, g) => g.brand + '|' + (shipInfo(data, g).date || g.key);
@@ -834,19 +836,21 @@ details{margin:6px 0}
   function planNumbers(data, list, jobs) {
     const used = new Set();
     for (const it of list) if (locked(jobs[it.id])) numbersOf(jobs[it.id]).forEach(n => used.add(n));
-    const rank = it => [it.ch === 'MAIN' ? 0 : 1, it.ch, it.order, it.type === 'cp' ? 0 : 1, String(it.len || 0).padStart(3, '0'), it.cp || ''].join('|');
-    const last = {main: null, drop: null}, base = {}, out = {};
+    const bandOf = it => it.ch === 'MAIN' ? 'main' : it.ch === 'MAKOWER' ? 'mk' : 'drop';
+    const rank = it => [it.ch === 'MAIN' ? 0 : 1, it.ch, it.order, (it.ch === 'MAKOWER' ? it.type === 'dr' : it.type === 'cp') ? 0 : 1, String(it.len || 0).padStart(3, '0'), it.cp || ''].join('|');
+    const last = {main: null, drop: null, mk: null}, mainEnd = {}, base = {}, out = {};
     for (const it of list) {                                  // 작업자가 정한 번호대가 있으면 그 뒤를 잇는다
       if (!locked(jobs[it.id]) || jobs[it.id].autoNo) continue;
-      const band = it.ch === 'MAIN' ? 'main' : 'drop', low = numbersOf(jobs[it.id]).reduce((a, n) => Math.min(a, n), Infinity);
+      const band = bandOf(it), low = numbersOf(jobs[it.id]).reduce((a, n) => Math.min(a, n), Infinity);
       const from = Math.floor((low - 1) / 100) * 100 + 1;
       if (!base[band] || from < base[band]) base[band] = from;
     }
     for (const it of list.slice().sort((a, b) => rank(a).localeCompare(rank(b), 'en', {numeric: true}))) {
       const have = jobs[it.id];
-      const band = it.ch === 'MAIN' ? 'main' : 'drop';
+      const band = bandOf(it);
       if (locked(have)) {                                     // 고정된 작업 뒤를 이어 간다 (고정 전과 같은 자리)
         last[band] = {end: numbersOf(have).reduce((a, n) => Math.max(a, n), 0), ch: it.ch, order: it.order, type: it.type, len: it.len};
+        if (band === 'main') mainEnd[it.order] = Math.max(mainEnd[it.order] || 0, last[band].end);
         continue;
       }
       let span;                                               // 이 작업이 차지하는 번호 (첫 번호 = 0)
@@ -864,9 +868,17 @@ details{margin:6px 0}
       // 2025~2026 SR 대조: 드롭십은 같은 거래처 안에서 다음 x1, 본선적은 오더가 바뀌면 x01 (라일리의 10Y→15Y 는 x1)
       const near = prev && prev.ch === it.ch && (band === 'drop' || (prev.order === it.order && (it.brand === 'RILEY' || prev.len === it.len)));
       let start = !prev ? base[band] || START[it.brand][band] : near ? next1(prev.end + 1) : next01(prev.end + 1);
+      if (band === 'mk') {                                    // 마코워: 같은 오더의 앤도버 본선적 케이스팩 뒤 x01. 같은 오더 안에서는 DR(필장 바뀜 x1) → 케이스팩(x01) 순서
+        const same = prev && prev.order === it.order;
+        if (same) start = prev.type === it.type ? next1(prev.end + 3) : next01(prev.end + 1);
+        else if (mainEnd[it.order]) start = next01(mainEnd[it.order] + 1);
+        else if (prev) start = next01(prev.end + 1);
+        else start = base.mk || START[it.brand].mk;
+      }
       for (let hit; (hit = span.map(n => start + n).filter(n => used.has(n)).pop()) !== undefined;) start = next01(hit + 1);
       span.forEach(n => used.add(start + n));
       last[band] = {end: start + span[span.length - 1], ch: it.ch, order: it.order, type: it.type, len: it.len};
+      if (band === 'main') mainEnd[it.order] = Math.max(mainEnd[it.order] || 0, last[band].end);
       out[it.id] = start;
     }
     return out;
@@ -904,7 +916,9 @@ details{margin:6px 0}
 
   // ---------------------------------------------------------------- 케이스팩
   // 한 카톤에 드는 롤(SKU) 수. 2026 출고 패킹리스트에서 가장 많이 쓴 값 (없는 필장은 120Y 기준)
-  const BOX_CAP = {ANDOVER: {5: 16, 10: 12, 15: 8}, RILEY: {10: 12, 15: 9, 20: 8}};
+  // 마코워 미터 DR: SR(2026-10 20FT, 오더 9건 251카톤)에서 7M 은 한 카톤 평균 14롤(10~17), 10M 은 평균 8~9롤(7~10), 20M 은 한 오더가 한 카톤
+  const BOX_CAP = {ANDOVER: {5: 16, 10: 12, 15: 8}, RILEY: {10: 12, 15: 9, 20: 8}, MAKOWER: {7: 14, 10: 9, 20: 6}};
+  const capBrand = job => job.ch === 'MAKOWER' ? 'MAKOWER' : job.brand;
   const boxCap = (brand, len) => (BOX_CAP[brand] || {})[len] || Math.max(1, Math.floor(120 / len));
 
   // 케이스팩 한 카톤의 SKU 수: 라일리 15Y 는 낱개 박스(9롤)와 달리 10까지 담는다 (2026 출고분 대조)
@@ -1107,10 +1121,11 @@ details{margin:6px 0}
   }
 
   // ---------------------------------------------------------------- 드롭십
+  // 마코워 DR 도 과거 실제 서류처럼 STYLE A, 컬렉션이 BY MAKOWER 이거나 본사가 지정하면 MU
   function newDropJob(data, it) {
     const coll = collection(data, it);
     return {id: it.id, type: 'dr', brand: it.brand, ch: it.ch, order: it.order, po: it.po, collection: coll,
-      style: jobStyle(data, {brand: it.brand, ch: it.ch, order: it.order, collection: coll}, it.ch === 'MAKOWER' ? 'MU' : 'A'), skus: it.skus.map(s => ({...s})), boxes: [], seq: 0, rev: 0};
+      style: jobStyle(data, {brand: it.brand, ch: it.ch, order: it.order, collection: coll}, 'A'), skus: it.skus.map(s => ({...s})), boxes: [], seq: 0, rev: 0};
   }
   // 새 오더리스트의 수량을 반영하되 담은 것은 그대로 둔다. 바뀐 품목 목록을 돌려준다
   function refreshDrop(job, it) {
@@ -1161,9 +1176,10 @@ details{margin:6px 0}
     const kinds = uniq(list.map(kind));
     const made = [];
     let box = null, have = 0, now = '';
+    const seq = job.ch === 'MAKOWER';
     // 같은 필장·PO 안에서 품목이 모두 한 박스에 들어가면, 박스 수는 그대로 두고 롤 수를 고르게 나눈다(현장: 7,6,7 / 8,8,3 아님)
     const evenTarget = k => {
-      const g = list.filter(s => kind(s) === k), cap = boxCap(job.brand, g[0].len), ns = g.map(s => left.get(s.key));
+      const g = list.filter(s => kind(s) === k), cap = boxCap(capBrand(job), g[0].len), ns = g.map(s => left.get(s.key));
       if (ns.some(n => n > cap)) return cap;
       const total = sum(ns), boxes = Math.ceil(total / cap);
       for (let t = Math.ceil(total / boxes); t < cap; t++) {
@@ -1175,8 +1191,14 @@ details{margin:6px 0}
     };
     const target = Object.fromEntries(kinds.map(k => [k, evenTarget(k)]));
     for (const s of kinds.reduce((a, k) => a.concat(list.filter(s => kind(s) === k)), [])) {
-      const cap = boxCap(job.brand, s.len);
+      const cap = boxCap(capBrand(job), s.len);
       let n = left.get(s.key);
+      while (n > 0 && seq) {                      // 마코워: 디자인·컬러 순으로 쭉 담다가 카톤이 차면 다음 카톤 (컬러가 섞인 카톤이 생긴다)
+        if (!box || now !== kind(s) || have >= cap) { box = addBox(job, null); box.closed = box.auto = true; made.push(box); have = 0; now = kind(s); }
+        const take = Math.min(cap - have, n);
+        box.items[s.key] = (box.items[s.key] || 0) + take;
+        have += take; n -= take;
+      }
       while (n > 0) {
         const take = Math.min(cap, n);
         if (!box || now !== kind(s) || have + take > target[kind(s)]) {
@@ -1200,7 +1222,7 @@ details{margin:6px 0}
   // 한 박스에 드는 롤 수를 넘긴 박스
   const overBoxes = job => job.boxes.filter(b => {
     const lines = boxInfo(job, b).lines;
-    return lines.length && sum(lines.map(l => l.n / boxCap(job.brand, l.len))) > 1.0001;
+    return lines.length && sum(lines.map(l => l.n / boxCap(capBrand(job), l.len))) > 1.0001;
   });
 
   function boxInfo(job, box) {
