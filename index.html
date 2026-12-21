@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-0152985f">
+<meta name="build" content="dr-f1c4c3fb">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -788,6 +788,9 @@ details{margin:6px 0}
     const spec = muSpec(data, job.brand, job.order);
     if (spec === true) return 'MU';
     if (spec === false) return job.ch !== 'MAKOWER' && other === 'MU' ? 'A' : other;
+    // 본사 프로그램이 PO 정리 폴더(PO 품목 코드 MU-, Case Pack STYLE, 파일 이름)로 자동 판별한 결과
+    const auto = ((data.muAuto || {})[job.brand + '|' + baseOrder(String(job.order).split(',')[0])] || {}).mu;
+    if (auto === true) return 'MU';
     return styleOf(job.collection, other);
   }
   // 패킹리스트 머리말: PACKING = 10Y CP · 드롭십 15Y DR · 어드밴스 15Y DR, 거래처·품명 = 브랜드 본선적 / 브랜드-바이어 (국가)
@@ -2235,7 +2238,7 @@ details{margin:6px 0}
     (job.style === 'MU' ? '<div class="mu">MAKOWER 디자인 · STYLE MU</div>' : '') +
     (job.restyle ? '<div class="warn err">본사에서 STYLE 을 바꿨습니다. 라벨을 다시 뽑으세요.</div>' : '');
   const styleChip = job => job.style === 'MU' || M.muSpec(data, job.brand, job.order) !== undefined
-    ? `<b>${esc(job.style)}</b><span class="lbl">(본사 지정)</span>` : `<button class="chip" data-a="style">${esc(job.style)}</button>`;
+    ? `<b>${esc(job.style)}</b><span class="lbl">(${M.muSpec(data, job.brand, job.order) !== undefined ? '본사 지정' : '자동 판별'})</span>` : `<button class="chip" data-a="style">${esc(job.style)}</button>`;
   function casePacking(job) {
     const R = M.ranges(job);
     const blocks = job.groups.map((g, i) => {
