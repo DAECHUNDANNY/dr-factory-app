@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-f1c4c3fb">
+<meta name="build" content="dr-513517c2">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -920,7 +920,7 @@ details{margin:6px 0}
   // ---------------------------------------------------------------- 케이스팩
   // 한 카톤에 드는 롤(SKU) 수. 2026 출고 패킹리스트에서 가장 많이 쓴 값 (없는 필장은 120Y 기준)
   // 마코워 미터 DR: SR(2026-10 20FT, 오더 9건 251카톤)에서 7M 은 한 카톤 평균 14롤(10~17), 10M 은 평균 8~9롤(7~10), 20M 은 한 오더가 한 카톤
-  const BOX_CAP = {ANDOVER: {5: 16, 10: 12, 15: 8}, RILEY: {10: 12, 15: 9, 20: 8}, MAKOWER: {7: 14, 10: 9, 20: 6}};
+  const BOX_CAP = {ANDOVER: {5: 16, 10: 12, 15: 8}, RILEY: {10: 12, 15: 9, 20: 8}, MAKOWER: {7: 17, 10: 10, 20: 6}};   // 마코워: SR 실제 최대(7M 17롤 · 10M 10롤 · 20M 한 카톤)
   const capBrand = job => job.ch === 'MAKOWER' ? 'MAKOWER' : job.brand;
   const boxCap = (brand, len) => (BOX_CAP[brand] || {})[len] || Math.max(1, Math.floor(120 / len));
 
@@ -1171,6 +1171,28 @@ details{margin:6px 0}
 
   // 안 담은 롤을 실제 패킹처럼 박스에 나눠 담는다: 필장·PO 가 다르면 새 박스, 한 품목은 나누지 않는다(한 박스보다 많을 때만).
   // 만든 박스는 바로 쓸 수 있게 마감 상태이고, 번호는 첫 번호(job.start)가 있으면 이어서 붙는다.
+  // 마코워 카톤당 롤 수 (SR 2026 9오더 251카톤에서 배움)
+  //  7M : 평균 13.9롤, 보통 14~15, 11~17. 컬러를 이어 담되 카톤 끝이 컬러 끝에 맞으면 거기서 끊는다(실제 카톤의 44%가 그렇다).
+  //       목표 15롤, 9~17롤 사이에서 컬러 끝에 맞는 크기를 고른다 → 9오더 모두 카톤 수가 실제와 같았다.
+  //  10M: 컬러마다 따로(섞지 않음), 한 컬러가 10롤을 넘으면 고르게 나눈다.
+  //  20M: 한 카톤 (오더당 2~5롤)
+  function makowerSizes(ns, len) {
+    const total = sum(ns);
+    if (len >= 20) { const cap = boxCap('MAKOWER', len), k = Math.ceil(total / cap); return Array.from({length: k}, (_, i) => Math.floor(total / k) + (i < total % k ? 1 : 0)); }
+    if (len === 10) { const cap = boxCap('MAKOWER', 10), k = Math.ceil(total / cap); return Array.from({length: k}, (_, i) => Math.floor(total / k) + (i < total % k ? 1 : 0)); }
+    const T = 15, LO = 9, HI = 17, ends = new Set();
+    let t = 0;
+    for (const n of ns) { t += n; ends.add(t); }
+    const out = [];
+    for (let p = 0; p < total;) {
+      const rest = total - p;
+      if (rest <= HI && rest <= T + 1) { out.push(rest); break; }
+      let best = 0;
+      for (let s = LO; s <= HI; s++) if (ends.has(p + s) && (!best || Math.abs(s - T) < Math.abs(best - T))) best = s;
+      out.push(best || T); p += best || T;
+    }
+    return out;
+  }
   function autoPack(job) {
     if ([...remaining(job).values()].some(v => v > 0)) job.boxes = job.boxes.filter(b => Object.keys(b.items).length);   // 빈 박스는 치우고
     const left = remaining(job);
@@ -1179,7 +1201,7 @@ details{margin:6px 0}
     const kinds = uniq(list.map(kind));
     const made = [];
     let box = null, have = 0, now = '';
-    const seq = job.ch === 'MAKOWER';
+    const mk = job.ch === 'MAKOWER';
     // 같은 필장·PO 안에서 품목이 모두 한 박스에 들어가면, 박스 수는 그대로 두고 롤 수를 고르게 나눈다(현장: 7,6,7 / 8,8,3 아님)
     const evenTarget = k => {
       const g = list.filter(s => kind(s) === k), cap = boxCap(capBrand(job), g[0].len), ns = g.map(s => left.get(s.key));
@@ -1193,15 +1215,30 @@ details{margin:6px 0}
       return cap;
     };
     const target = Object.fromEntries(kinds.map(k => [k, evenTarget(k)]));
+    if (mk) {                                                  // 마코워는 SR 패턴대로 (makowerSizes)
+      for (const k of kinds) {
+        const g = list.filter(s => kind(s) === k), len = g[0].len;
+        const groups = len === 10 ? g.map(s => [s]) : [g];      // 10M 은 컬러마다 따로 (한 카톤에 섞지 않음)
+        for (const gr of groups) {
+          const rem = gr.map(s => left.get(s.key)), sizes = makowerSizes(rem, len);
+          let at = 0;
+          for (const size of sizes) {
+            const b = addBox(job, null); b.closed = b.auto = true; made.push(b);
+            for (let need = size; need > 0;) {
+              while (rem[at] === 0) at++;
+              const take = Math.min(need, rem[at]);
+              b.items[gr[at].key] = (b.items[gr[at].key] || 0) + take;
+              need -= take; rem[at] -= take;
+            }
+          }
+        }
+      }
+      if (job.start) made.forEach(b => { b.no = nextNumber(job, job.start); });
+      return made.length;
+    }
     for (const s of kinds.reduce((a, k) => a.concat(list.filter(s => kind(s) === k)), [])) {
       const cap = boxCap(capBrand(job), s.len);
       let n = left.get(s.key);
-      while (n > 0 && seq) {                      // 마코워: 디자인·컬러 순으로 쭉 담다가 카톤이 차면 다음 카톤 (컬러가 섞인 카톤이 생긴다)
-        if (!box || now !== kind(s) || have >= cap) { box = addBox(job, null); box.closed = box.auto = true; made.push(box); have = 0; now = kind(s); }
-        const take = Math.min(cap - have, n);
-        box.items[s.key] = (box.items[s.key] || 0) + take;
-        have += take; n -= take;
-      }
       while (n > 0) {
         const take = Math.min(cap, n);
         if (!box || now !== kind(s) || have + take > target[kind(s)]) {
