@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-09bcb88d">
+<meta name="build" content="dr-0152985f">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -2471,7 +2471,7 @@ details{margin:6px 0}
       return `<button class="chip big ${mine ? 'picked' : left <= 0 ? 'done' : ''}" data-a="put" data-k="${esc(s.key)}">${esc(s.color)} <em>${mine ? '✔' + mine : left <= 0 ? (left < 0 ? '+' + -left : '✔' + (where.get(s.key) && where.get(s.key).no || '')) : left}</em>${s.odd ? ' ⚠' : ''}</button>`;
     }).join('')}</div></div>`).join('');
     const numbered = [...job.boxes].filter(b => Object.keys(b.items).length).sort((a, b) => (a.no || 1e9) - (b.no || 1e9));
-    const table = numbered.length ? `<table><tr><th>박스</th><th>담은 것</th><th>수량</th></tr>${numbered.map(b => { const x = M.boxInfo(job, b); return `<tr><td><b>${b.no || b.name}</b></td><td>${x.lines.map(l => esc(l.dsn + ' ' + l.color) + '×' + l.n).join(', ')}</td><td>${x.pcs} / ${comma(x.total)}</td></tr>`; }).join('')}</table>` : '';
+    const table = numbered.length ? `<table><tr><th>박스</th><th>담은 것</th><th>수량</th></tr>${numbered.map(b => { const x = M.boxInfo(job, b); return `<tr><td><b>${b.no || b.name}</b></td><td>${x.lines.map(l => esc(l.dsn + ' ' + l.color) + '×' + l.n).join(', ')}</td><td style="white-space:nowrap;text-align:right">${x.pcs} / ${comma(x.total)}</td></tr>`; }).join('')}</table>` : '';
     const changes = job.changes ? `<div class="warn">오더리스트가 바뀌었습니다<br>${job.changes.map(esc).join('<br>')} <button class="chip" data-a="seen">확인</button></div>` : '';
     return bar(`${M.CHANNEL[job.ch] || job.ch} · 드롭십`, `${job.order} · PO ${job.po}${job.collection ? ' · ' + job.collection : ''}`, true) +
       `<main>${qtyBanner(job)}${muBanner(job)}${conflictBanner(job)}${changes}${startCard(job, rem)}<div class="tiles">${tiles}</div>${summary}<label class="pick"><input type="checkbox" id="all" ${takeAll ? 'checked' : ''}> 누르면 남은 롤 전부 담기</label>${grid}${contents}${table}${checkBox(chk)}` +
