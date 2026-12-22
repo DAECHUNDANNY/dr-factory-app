@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-b1609646">
+<meta name="build" content="dr-9a8bfa0a">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -772,7 +772,7 @@ details{margin:6px 0}
     for (const it of list) {
       it.po = uniq(it.pos).join(', ');
       if (it.skus) {
-        it.skus = [...it.skus.values()].sort((a, b) => a.dsn.localeCompare(b.dsn, 'en', {numeric: true}) || a.color.localeCompare(b.color));
+        it.skus = [...it.skus.values()].sort((a, b) => (a.dsn < b.dsn ? -1 : a.dsn > b.dsn ? 1 : 0) || a.color.localeCompare(b.color));   // DSN 은 SR 처럼 글자 순 (10329 … 1718)
         it.lens = uniq(it.skus.map(s => s.len));
       }
     }
@@ -1200,6 +1200,59 @@ details{margin:6px 0}
     }
     return out;
   }
+  // 드롭십 DR: 필장·PO 가 같은 품목 [[key, 롤 수]] 를 박스 [[[key, 롤 수]…]…] 로. 2026 앤도버·라일리 SR 패킹리스트에서 맞춘 규칙
+  //  - 한 품목은 나누지 않고 차례로 담는다. 박스 수가 그대로면 롤 수를 고르게 (7,6,7 / 8,8,3 아님)
+  //  - 한 박스보다 많은 품목: 앞에서부터 가득 담기와 고르게 나누기(19 → 10+9) 중 박스가 적은 쪽, 같으면 고르게
+  //  - 앤도버 10Y: 마지막 박스에 1롤만 남으면 앞 박스에 한 롤씩 더 (13롤 한 박스)
+  //  - 품목을 안 나누면 박스가 1.45배 이상 늘 때만 품목을 쪼개 꽉 채운다 (5Y 10롤씩 → 15·15·15)
+  function dropPlan(brand, cap, rows) {
+    const total = sum(rows.map(r => r[1])), ideal = Math.ceil(total / cap);
+    const greedy = (units, t, max) => {                       // units 를 차례로, 박스당 t 롤까지
+      const out = [];
+      let have = 0;
+      for (const [key, n] of units) for (let rest = n; rest > 0;) {
+        const take = Math.min(max, rest);
+        if (!out.length || have + take > t) { out.push([]); have = 0; }
+        out[out.length - 1].push([key, take]);
+        have += take; rest -= take;
+      }
+      return out;
+    };
+    const balanced = (units, big) => {
+      const boxes = Math.ceil(total / cap);
+      if (brand === 'ANDOVER' && cap === 12 && boxes > 1 && total - cap * (boxes - 1) === 1) {
+        for (let t = Math.ceil(total / (boxes - 1)); t <= cap + 1; t++) {
+          const p = greedy(units, t, cap);
+          if (p.length < boxes) return p;
+        }
+      }
+      if (big) return greedy(units, cap, cap);
+      for (let t = Math.ceil(total / boxes); t < cap; t++) {
+        const p = greedy(units, t, cap);
+        if (p.length <= boxes) return p;
+      }
+      return greedy(units, cap, cap);
+    };
+    const big = rows.some(r => r[1] > cap);
+    let best = balanced(rows, big);
+    if (big) {
+      const parts = rows.flatMap(([key, n]) => { const k = Math.ceil(n / cap); return Array.from({length: k}, (_, i) => [key, Math.floor(n / k) + (i < n % k ? 1 : 0)]); });
+      const even = balanced(parts, false);
+      if (even.length <= best.length) best = even;
+    }
+    if (best.length >= ideal * 1.45) {
+      const sizes = Array.from({length: ideal}, (_, i) => Math.floor(total / ideal) + (i < total % ideal ? 1 : 0)), out = sizes.map(() => []);
+      let at = 0;
+      for (const [key, n] of rows) for (let rest = n; rest > 0;) {
+        const take = Math.min(rest, sizes[at]);
+        out[at].push([key, take]);
+        sizes[at] -= take; rest -= take;
+        if (!sizes[at]) at++;
+      }
+      return out;
+    }
+    return best;
+  }
   function autoPack(job) {
     if ([...remaining(job).values()].some(v => v > 0)) job.boxes = job.boxes.filter(b => Object.keys(b.items).length);   // 빈 박스는 치우고
     const left = remaining(job);
@@ -1207,21 +1260,7 @@ details{margin:6px 0}
     const kind = s => s.len + '|' + s.po;
     const kinds = uniq(list.map(kind));
     const made = [];
-    let box = null, have = 0, now = '';
     const mk = job.ch === 'MAKOWER';
-    // 같은 필장·PO 안에서 품목이 모두 한 박스에 들어가면, 박스 수는 그대로 두고 롤 수를 고르게 나눈다(현장: 7,6,7 / 8,8,3 아님)
-    const evenTarget = k => {
-      const g = list.filter(s => kind(s) === k), cap = boxCap(capBrand(job), g[0].len), ns = g.map(s => left.get(s.key));
-      if (ns.some(n => n > cap)) return cap;
-      const total = sum(ns), boxes = Math.ceil(total / cap);
-      for (let t = Math.ceil(total / boxes); t < cap; t++) {
-        let count = 1, h = 0;
-        for (const n of ns) { if (h && h + n > t) { count++; h = 0; } h += n; }
-        if (count <= boxes) return t;
-      }
-      return cap;
-    };
-    const target = Object.fromEntries(kinds.map(k => [k, evenTarget(k)]));
     if (mk) {                                                  // 마코워는 SR 패턴대로 (makowerSizes)
       for (const k of kinds) {
         const g = list.filter(s => kind(s) === k), len = g[0].len;
@@ -1243,19 +1282,12 @@ details{margin:6px 0}
       if (job.start) made.forEach(b => { b.no = nextNumber(job, job.start); });
       return made.length;
     }
-    for (const s of kinds.reduce((a, k) => a.concat(list.filter(s => kind(s) === k)), [])) {
-      const cap = boxCap(capBrand(job), s.len);
-      let n = left.get(s.key);
-      while (n > 0) {
-        const take = Math.min(cap, n);
-        if (!box || now !== kind(s) || have + take > target[kind(s)]) {
-          box = addBox(job, null);
-          box.closed = box.auto = true;
-          made.push(box);
-          have = 0; now = kind(s);
-        }
-        box.items[s.key] = (box.items[s.key] || 0) + take;
-        have += take; n -= take;
+    for (const k of kinds) {
+      const g = list.filter(s => kind(s) === k), cap = boxCap(capBrand(job), g[0].len);
+      for (const items of dropPlan(job.brand, cap, g.map(s => [s.key, left.get(s.key)]))) {
+        const b = addBox(job, null); b.closed = b.auto = true; made.push(b);
+        for (const [key, n] of items) b.items[key] = (b.items[key] || 0) + n;
+        if (sum(items.map(x => x[1])) > cap) b.over = sum(items.map(x => x[1]));   // 공장이 한 롤 더 눌러 담는 마지막 박스
       }
     }
     if (job.start) made.forEach(b => { b.no = nextNumber(job, job.start); });
@@ -1269,7 +1301,7 @@ details{margin:6px 0}
   // 한 박스에 드는 롤 수를 넘긴 박스
   const overBoxes = job => job.boxes.filter(b => {
     const lines = boxInfo(job, b).lines;
-    return lines.length && sum(lines.map(l => l.n / boxCap(capBrand(job), l.len))) > 1.0001;
+    return lines.length && sum(lines.map(l => l.n)) !== b.over && sum(lines.map(l => l.n / boxCap(capBrand(job), l.len))) > 1.0001;
   });
 
   function boxInfo(job, box) {
