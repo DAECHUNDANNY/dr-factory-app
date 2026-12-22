@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-3a26f67f">
+<meta name="build" content="dr-b1609646">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -920,12 +920,14 @@ details{margin:6px 0}
   // ---------------------------------------------------------------- 케이스팩
   // 한 카톤에 드는 롤(SKU) 수. 2026 출고 패킹리스트에서 가장 많이 쓴 값 (없는 필장은 120Y 기준)
   // 마코워 미터 DR: SR(2026-10 20FT, 오더 9건 251카톤)에서 7M 은 한 카톤 평균 14롤(10~17), 10M 은 평균 8~9롤(7~10), 20M 은 한 오더가 한 카톤
-  const BOX_CAP = {ANDOVER: {5: 16, 10: 12, 15: 8}, RILEY: {10: 12, 15: 9, 20: 8}, MAKOWER: {7: 17, 10: 10, 20: 6}};   // 마코워: SR 실제 최대(7M 17롤 · 10M 10롤 · 20M 한 카톤)
+  const BOX_CAP = {ANDOVER: {5: 16, 10: 12, 15: 9}, RILEY: {10: 12, 15: 10, 20: 8}, MAKOWER: {7: 17, 10: 12, 20: 6}};   // 마코워: SR 실제 최대(7M 17롤 · 10M 12롤 · 20M 한 카톤)
   const capBrand = job => job.ch === 'MAKOWER' ? 'MAKOWER' : job.brand;
   const boxCap = (brand, len) => (BOX_CAP[brand] || {})[len] || Math.max(1, Math.floor(120 / len));
 
-  // 케이스팩 한 카톤의 SKU 수: 라일리 15Y 는 낱개 박스(9롤)와 달리 10까지 담는다 (2026 출고분 대조)
-  const caseCap = (brand, len) => brand === 'RILEY' && len === 15 ? 10 : boxCap(brand, len);
+  // 케이스팩 한 카톤의 SKU 수는 낱개 박스와 다르다 (2026 출고분 대조): 앤도버 15Y 는 8.
+  // 라일리 10Y 는 12 까지지만 SKU 가 딱 13 이면 한 카톤 (7+6 으로 나누지 않는다. 25 는 9+8+8 그대로)
+  const CASE_CAP = {ANDOVER: {15: 8}};
+  const caseCap = (brand, len, total) => brand === 'RILEY' && len === 10 && total === 13 ? 13 : (CASE_CAP[brand] || {})[len] || boxCap(brand, len);
   // CP 이름 끝 숫자 = 전체 SKU 수. 구성 문서가 없으면 한 카톤에 드는 수를 넘지 않게 고르게 나눈다
   function splitSkus(cp, max) {
     const m = /-(\d+)\s*$/.exec(cp), total = m ? +m[1] : 0;
@@ -1034,10 +1036,10 @@ details{margin:6px 0}
       const total = /-(\d+)\s*$/.exec(it.cp);
       const alone = (data.skuSolo || {})[it.order + '|' + it.cp] || 0;      // 목록 끝의 판넬·와이드는 따로 담는다
       const sizes = alone
-        ? splitSkus('x-' + (list.length - alone), caseCap(it.brand, it.len)).concat(splitSkus('x-' + alone, caseCap(it.brand, it.len)))
-        : splitSkus(total && +total[1] === list.length ? it.cp : 'x-' + list.length, caseCap(it.brand, it.len));
+        ? splitSkus('x-' + (list.length - alone), caseCap(it.brand, it.len, list.length - alone)).concat(splitSkus('x-' + alone, caseCap(it.brand, it.len)))
+        : splitSkus(total && +total[1] === list.length ? it.cp : 'x-' + list.length, caseCap(it.brand, it.len, list.length));
       groups = sizes.map(n => ({...blank(), items: list.slice(at, at += n).map(x => ({...x, style}))}));
-    } else groups = splitSkus(it.cp, caseCap(it.brand, it.len)).map(n => ({...blank(), n}));
+    } else groups = splitSkus(it.cp, caseCap(it.brand, it.len, +(/-(\d+)\s*$/.exec(it.cp) || [])[1])).map(n => ({...blank(), n}));
     const job = {id: it.id, type: 'cp', brand: it.brand, ch: it.ch, order: it.order, len: it.len, cp: it.cp, sets: it.sets,
       po: it.po, collection: coll, style, source: doc ? (doc.po ? 'po' : 'buyer') : list.length ? 'orderlist' : 'manual',
       groups, start: 0, printed: {}, rev: 0};
@@ -1174,12 +1176,17 @@ details{margin:6px 0}
   // 마코워 카톤당 롤 수 (SR 2026 9오더 251카톤에서 배움)
   //  7M : 평균 13.9롤, 보통 14~15, 11~17. 컬러를 이어 담되 카톤 끝이 컬러 끝에 맞으면 거기서 끊는다(실제 카톤의 44%가 그렇다).
   //       목표 15롤, 9~17롤 사이에서 컬러 끝에 맞는 크기를 고른다 → 9오더 모두 카톤 수가 실제와 같았다.
-  //  10M: 컬러마다 따로(섞지 않음), 한 컬러가 10롤을 넘으면 고르게 나눈다.
+  //  10M: 컬러마다 따로(섞지 않음). 10롤씩이 기본이고 남는 롤은 12롤까지 고르게 얹는다(22 → 11+11, 35 → 12+12+11).
+  //       얹을 수 없으면 한 카톤 더: 남는 것이 7롤 이상이면 10·10·…·나머지(38 → 10+10+10+8), 아니면 고르게.
   //  20M: 한 카톤 (오더당 2~5롤)
   function makowerSizes(ns, len) {
     const total = sum(ns);
     if (len >= 20) { const cap = boxCap('MAKOWER', len), k = Math.ceil(total / cap); return Array.from({length: k}, (_, i) => Math.floor(total / k) + (i < total % k ? 1 : 0)); }
-    if (len === 10) { const cap = boxCap('MAKOWER', 10), k = Math.ceil(total / cap); return Array.from({length: k}, (_, i) => Math.floor(total / k) + (i < total % k ? 1 : 0)); }
+    if (len === 10) {
+      const full = Math.floor(total / 10), k = full && total <= boxCap('MAKOWER', 10) * full ? full : Math.ceil(total / 10), rest = total - 10 * (k - 1);
+      if (k > 1 && rest < 10 && rest >= 7) return Array.from({length: k}, (_, i) => i < k - 1 ? 10 : rest);
+      return Array.from({length: k}, (_, i) => Math.floor(total / k) + (i < total % k ? 1 : 0));
+    }
     const T = 15, LO = 9, HI = 17, ends = new Set();
     let t = 0;
     for (const n of ns) { t += n; ends.add(t); }
@@ -2188,7 +2195,24 @@ details{margin:6px 0}
         r.sizes.map(s => `<tr class="size"><td>${esc(s.size)}${r.kind === 'CP' ? ' CP' : ''}</td><td>${amount(s)}</td><td>${count(s.ea)}</td><td>${count(s.stacks)}</td></tr>`).join('')).join('') +
       `<tr class="sum"><td>합계</td><td>${amount(t)}</td><td>${count(t.ea)}</td><td>${count(t.stacks)}</td></tr></table></div>`;
   }
-  const qtyText = it => it.type === 'cp' ? `${it.cp} · ${it.sets}세트` : `${it.skus.length}품목 · ${comma(it.skus.reduce((s, k) => s + k.rolls, 0))}롤`;
+  // 이 작업에 필요한 카톤(박스) 수. 다 담았거나 구성이 정해진 작업은 그대로, 아직이면 자동 담기로 어림한다(exact: false)
+  function cartonCount(it) {
+    const job = jobs[it.id];
+    if (it.type === 'cp') return {n: (job || M.newCaseJob(data, it)).groups.reduce((s, x) => s + (+x.count || 0), 0), exact: true};
+    if (job && job.boxes.length && [...M.remaining(job).values()].every(v => v <= 0)) return {n: job.boxes.filter(b => Object.keys(b.items).length).length, exact: true};
+    const draft = M.newDropJob(data, it);
+    M.autoPack(draft);
+    return {n: draft.boxes.length, exact: false};
+  }
+  const cartonText = it => { const c = cartonCount(it); return `${it.type === 'cp' ? '카톤' : '박스'} ${c.exact ? '' : '약 '}${comma(c.n)}`; };
+  function cartonLine(g) {
+    const sum = {cp: 0, dr: 0};
+    let exact = true;
+    for (const it of g.items) { const c = cartonCount(it); sum[it.type] += c.n; exact = exact && c.exact; }
+    const parts = [sum.cp ? `케이스팩 ${comma(sum.cp)}` : '', sum.dr ? `DR ${comma(sum.dr)}` : ''].filter(Boolean);
+    return `<div class="datesum">필요한 박스 ${exact ? '' : '약 '}<b>${comma(sum.cp + sum.dr)}</b>개${parts.length > 1 ? ' · ' + parts.join(' · ') : ''}</div>`;
+  }
+  const qtyText = it => (it.type === 'cp' ? `${it.cp} · ${it.sets}세트` : `${it.skus.length}품목 · ${comma(it.skus.reduce((s, k) => s + k.rolls, 0))}롤`) + ' · ' + cartonText(it);
   const pastBanner = g => !g || !g.past ? '' : '<div class="warn">지난 선적입니다. 저장해 둔 작업이 있으면 그때 카톤번호 그대로, 없으면 번호를 새로 매깁니다. <b>출력 전에 카톤번호를 확인하세요.</b></div>';
   const resendBanner = g => { const n = g.items.filter(it => jobs[it.id] && jobs[it.id].resend).length; return n ? `<div class="warn err">본사에 보낸 뒤 고친 작업이 <b>${n}건</b> 있습니다. 아래 [본사발송] 으로 다시 보내세요.</div>` : ''; };
   function viewOrder() {
@@ -2204,7 +2228,7 @@ details{margin:6px 0}
     }).join('');
     const next = g.items.find(it => status(it) !== END);
     return bar(g.orders.join(' · '), `${M.BRAND[g.brand]} · 이 오더의 작업 ${g.items.length}건`, true) +
-      `<main>${pastBanner(g)}${resendBanner(g)}<div class="card"><div class="row between">${shipLine(g)}</div><div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div>` +
+      `<main>${pastBanner(g)}${resendBanner(g)}<div class="card"><div class="row between">${shipLine(g)}</div><div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div>${cartonLine(g)}` +
       (next ? `<button class="btn wide" data-a="enter" data-id="${esc(next.id)}">${done || g.items.some(it => status(it) !== WAIT) ? '이어서 작업' : '작업 시작'} · ${esc(itemName(next))}</button>` : '') + `<button class="btn g wide" data-a="packAll">패킹리스트 보기 · 인쇄</button></div>${sections}<h2 class="sec">오더 수량</h2>${totalsTable(g)}` +
       '</main><div class="foot order">' + (g.past ? '' : `<button class="btn k" data-a="finish">${done === g.items.length ? '✔ ' + DONE : '패킹완료 처리'}</button>`) +
       '<button class="btn" data-a="sendAll">본사발송</button></div>';
