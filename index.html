@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-513517c2">
+<meta name="build" content="dr-3a26f67f">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -1793,6 +1793,22 @@ details{margin:6px 0}
     } catch (e) { toast('불러오지 못했습니다: ' + e.message); return false; }
   }
 
+  // 다른 기기에서 한 작업은 들어갈 때만 받으므로, 오더 전체를 보거나 보낼 때는 먼저 모두 받는다
+  async function pullGroup(g) {
+    const need = g.items.filter(x => server[x.id] && (!jobs[x.id] || (server[x.id].rev > (jobs[x.id].rev || 0) && !jobs[x.id].dirty)));
+    if (need.length) toast('작업 내용을 받는 중…', 'info');
+    for (const x of need) await pull(x.id);
+  }
+  // 오더 화면의 [패킹리스트 보기·인쇄]: A4 프린터가 있는 공장 PC 에서 같은 앱을 열어 바로 뽑는다
+  async function packAll() {
+    const g = groupNow();
+    await pullGroup(g);
+    if (!groupNow() || groupNow().key !== g.key) return;
+    const pick = g.items.map(it => jobs[it.id]).filter(job => job && job.updated && !blocker(job));
+    if (!pick.length) return toast('아직 다 담은 작업이 없습니다');
+    packingView([].concat(...pick.map(job => job.type === 'cp' ? casePacking(job) : dropPacking(job, M.closedBoxes(job)))), null, `PACKING LIST ${M.BRAND[g.brand]} ${g.orders.join(', ')}.pdf`);
+  }
+
   // ---------------------------------------------------------------- 공용 창
   let modalDo = null;
   function modal(html, on) { $('#modal').innerHTML = `<div class="box">${html}</div>`; $('#modal').className = 'on'; modalDo = on; document.body.classList.add('lock'); }
@@ -1907,10 +1923,11 @@ details{margin:6px 0}
     toast('다운로드 폴더에 저장했습니다. 카톡 [+] → 파일에서 보내 주세요', 'ok');
     return true;
   }
-  function offer(title, files, note, print, sent) {   // 공유는 사용자가 누른 순간에만 되므로 버튼을 한 번 더 둔다
+  function offer(title, files, note, print, sent, wide) {   // 공유는 사용자가 누른 순간에만 되므로 버튼을 한 번 더 둔다
     modal(`<h3>${esc(title)}</h3><ul class="files">${files.map(f => `<li>${esc(f.name)} <small>${comma(Math.ceil(f.size / 1024))}KB</small></li>`).join('')}</ul>` +
       `<p class="lbl">${esc(note || '')}</p>` +
       (print ? '<button class="btn wide" data-m="print">바로 인쇄 (라벨 프린터)</button><p class="lbl">인쇄 창에서 라벨 프린터를 고르고 매수는 1. 목록에 없으면 Zebra Print 앱을 설치·켜 주세요.</p>' : '') +
+      (print && wide ? `<label class="pick"><input type="checkbox" id="rot" ${LS.get('dr_rot', false) ? 'checked' : ''}> 돌려서 인쇄 <small class="lbl">잘리거나 작게 나올 때만</small></label>` : '') +
       `<button class="btn k wide" data-m="share">${print ? 'PDF 보내기' : '보내기 (카톡)'}</button><button class="btn g wide" data-m="save">파일 저장</button><button class="btn off wide" data-m="x">닫기</button>`,
       m => {
         if (m === 'print') print();
@@ -1918,6 +1935,8 @@ details{margin:6px 0}
         else if (m === 'save') { files.forEach(download); if (sent) sent(); }
         else close();
       });
+    const rot = $('#rot');
+    if (rot) rot.onchange = () => LS.set('dr_rot', rot.checked);
   }
 
   // ---------------------------------------------------------------- 본사발송: PDF 를 구글 드라이브에 저장
@@ -2186,7 +2205,7 @@ details{margin:6px 0}
     const next = g.items.find(it => status(it) !== END);
     return bar(g.orders.join(' · '), `${M.BRAND[g.brand]} · 이 오더의 작업 ${g.items.length}건`, true) +
       `<main>${pastBanner(g)}${resendBanner(g)}<div class="card"><div class="row between">${shipLine(g)}</div><div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div>` +
-      (next ? `<button class="btn wide" data-a="enter" data-id="${esc(next.id)}">${done || g.items.some(it => status(it) !== WAIT) ? '이어서 작업' : '작업 시작'} · ${esc(itemName(next))}</button>` : '') + `</div>${sections}<h2 class="sec">오더 수량</h2>${totalsTable(g)}` +
+      (next ? `<button class="btn wide" data-a="enter" data-id="${esc(next.id)}">${done || g.items.some(it => status(it) !== WAIT) ? '이어서 작업' : '작업 시작'} · ${esc(itemName(next))}</button>` : '') + `<button class="btn g wide" data-a="packAll">패킹리스트 보기 · 인쇄</button></div>${sections}<h2 class="sec">오더 수량</h2>${totalsTable(g)}` +
       '</main><div class="foot order">' + (g.past ? '' : `<button class="btn k" data-a="finish">${done === g.items.length ? '✔ ' + DONE : '패킹완료 처리'}</button>`) +
       '<button class="btn" data-a="sendAll">본사발송</button></div>';
   }
@@ -2223,7 +2242,7 @@ details{margin:6px 0}
     return '';
   }
   function viewSettings() {
-    return bar('설정', '', true) + `<main><div class="card"><label>주소 (Apps Script 웹 앱 URL)<input id="url" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>` +
+    return bar('설정', '', true) + `<main>` + (installEvt ? '<div class="card"><button class="btn wide" data-a="install">이 기기에 앱 설치 (홈 화면에 아이콘)</button></div>' : '') + `<div class="card"><label>주소 (Apps Script 웹 앱 URL)<input id="url" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>` +
       `<label>받기 코드<input id="code" value="${esc(cfg.code)}" autocapitalize="characters"></label><button class="btn wide" data-a="saveCfg">저장하고 자료 받기</button></div>` +
       (navigator.vibrate ? `<div class="card"><label class="pick"><input type="checkbox" id="vibe" ${LS.get('dr_vibe', true) ? 'checked' : ''}> 작업 진동 (담기·빼기·마감·경고)</label></div>` : '') +
       `<div class="card"><b>파일로 불러오기</b><p class="lbl">본사 프로그램의 [파일로 저장] 자료(dr_data.json)</p><input type="file" id="file" accept=".json,application/json" aria-label="자료 파일"></div>` +
@@ -2312,7 +2331,7 @@ details{margin:6px 0}
       save(job, true);
       const lab = L.LABEL[job.brand];
       offer(`라벨 ${pages.length}장 (${lab.w}×${lab.h}mm)`, [pdfFile(`라벨 ${job.order} ${job.len}Y ${cartons[0].ct}-${cartons[cartons.length - 1].ct}.pdf`, Pdf.build(pages, data.barcodes))],
-        `카톤 ${cartons.length}개 · 카톤당 ${lab.copies}장.`, () => printLabels(pages, lab));
+        `카톤 ${cartons.length}개 · 카톤당 ${lab.copies}장.`, () => printLabels(pages, lab), null, lab.w > lab.h);
     });
   }
 
@@ -2356,15 +2375,25 @@ details{margin:6px 0}
   async function printLabels(pages, lab) {
     toast('인쇄 준비 중…', 'info');
     const made = new Map(), canvas = document.createElement('canvas'), shots = [];
+    const turn = lab.w > lab.h && LS.get('dr_rot', false), W = turn ? lab.h : lab.w, H = turn ? lab.w : lab.h;
     for (const pg of pages) {
       const key = JSON.stringify(pg.ops);
-      if (!made.has(key)) { await draw(canvas, pg, 12); made.set(key, canvas.toDataURL('image/png')); }   // 12점/mm = 300dpi
+      if (!made.has(key)) {
+        await draw(canvas, pg, 12);                          // 12점/mm = 300dpi
+        let out = canvas;
+        if (turn) {                                          // 90도 돌려 세로 라벨지 방향에 맞춘다
+          out = document.createElement('canvas'); out.width = canvas.height; out.height = canvas.width;
+          const c = out.getContext('2d');
+          c.translate(out.width, 0); c.rotate(Math.PI / 2); c.drawImage(canvas, 0, 0);
+        }
+        made.set(key, out.toDataURL('image/png'));
+      }
       shots.push(made.get(key));
     }
     const area = $('#printArea');
     area.innerHTML = shots.map(src => `<img src="${src}">`).join('');
     await Promise.all([...area.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
-    $('#pagecss').textContent = `@page{size:${lab.w}mm ${lab.h}mm;margin:0}@media print{#printArea img{width:${lab.w}mm;height:${lab.h - 0.4}mm}}`;
+    $('#pagecss').textContent = `@page{size:${W}mm ${H}mm;margin:0}@media print{#printArea img{width:${W}mm;height:${H - 0.4}mm}}`;
     window.print();
   }
   // 패킹리스트를 화면에서 본다. 확대는 [－][＋][맞춤] 단추나 두 손가락으로 (눌러도 저절로 커지지 않는다)
@@ -2569,8 +2598,10 @@ details{margin:6px 0}
 
   // ---------------------------------------------------------------- 본사에 한번에 보내기
   // 구좌(채널)를 골라 그 안의 케이스팩·드롭십·어드밴스 서류를 종류별 한 파일씩으로 합친다
-  function sendHQ() {
+  async function sendHQ() {
     const g = groupNow();
+    await pullGroup(g);
+    if (!groupNow() || groupNow().key !== g.key) return;   // 받는 동안 다른 화면으로 갔으면 그만
     const rows = g.items.map(it => {
       const job = jobs[it.id];
       let why = blocker(job);
@@ -2653,7 +2684,7 @@ details{margin:6px 0}
       render();
       const lab = L.LABEL[job.brand];
       offer(`라벨 ${pages.length}장 (${lab.w}×${lab.h}mm)`, [pdfFile(`라벨 ${job.order} ${pick[0].no}-${pick[pick.length - 1].no}.pdf`, Pdf.build(pages, data.barcodes))],
-        `박스 ${pick.length}개 · 박스당 ${lab.copies}장. 다시 뽑은 박스는 헌 라벨을 떼세요.`, () => printLabels(pages, lab));
+        `박스 ${pick.length}개 · 박스당 ${lab.copies}장. 다시 뽑은 박스는 헌 라벨을 떼세요.`, () => printLabels(pages, lab), null, lab.w > lab.h);
     });
   }
 
@@ -2732,6 +2763,8 @@ details{margin:6px 0}
       });
     },
     sendAll: () => sendHQ(),
+    packAll: () => packAll(),
+    install: () => { if (!installEvt) return; installEvt.prompt(); installEvt = null; render(); },
     saveCfg: () => { net.bad = false; cfg = {url: $('#url').value.trim(), code: $('#code').value.trim().toUpperCase()}; LS.set('dr_settings', cfg); home(); refresh(); },
     takeServer: async (d, job) => { if (await pull(job.id)) render(); },
     keepMine: (d, job) => { job.conflict = null; push(job, true); render(); },
@@ -2908,6 +2941,8 @@ details{margin:6px 0}
     if (view.name === 'cp' || view.name === 'dr') { view = {name: 'order', key: view.key}; return render(); }
     home();
   });
+  let installEvt = null;                     // 크롬이 '설치할 수 있음' 을 알려 주면 설정에 설치 버튼을 둔다
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view.name === 'settings') render(); });
   const flush = () => Object.values(jobs).filter(j => j.dirty && !j.conflict).forEach(j => push(j));
   window.addEventListener('online', flush);
   // 앱을 닫거나 다른 앱으로 넘어가면 4초 기다리지 않고 바로 올린다 (태블릿에서 저장 직후 앱을 닫는 경우)
