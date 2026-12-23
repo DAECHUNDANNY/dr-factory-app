@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-39db4fe4">
+<meta name="build" content="dr-35b0e86b">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -2868,7 +2868,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     printBox(job, '라벨 프린터 출력 (마감한 박스)', `<div class="picks">${boxes.map(b => {
       const x = M.boxInfo(job, b);             // 뽑기 전에 박스 안을 확인할 수 있게
       return `<label class="pick"><input type="checkbox" data-pick="${b.id}" ${b.printed ? '' : 'checked'}><span><b>${b.no} · ${x.pcs} PCS · ${comma(x.total)} ${x.unit}${b.printed ? ' (출력함)' : ''}</b><small class="lbl">${x.lines.map(l => esc(l.dsn + ' ' + l.color) + '×' + l.n).join(', ')}</small></span></label>`;
-    }).join('')}</div><p class="lbl">다시 뽑은 박스는 헌 라벨을 떼세요.</p>`, () => {
+    }).join('')}</div>`, () => {
       const ids = new Set([...document.querySelectorAll('[data-pick]:checked')].map(e => e.dataset.pick));
       const pick = boxes.filter(b => ids.has(b.id));
       if (!pick.length) { toast('박스를 고르세요'); return null; }
@@ -2877,7 +2877,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       delete job.restyle;
       save(job, true);
       render();
-      return {pages, file: `라벨 ${job.order} ${pick[0].no}-${pick[pick.length - 1].no}.pdf`, note: `박스 ${pick.length}개 · 박스당 ${L.LABEL[job.brand].copies}장. 다시 뽑은 박스는 헌 라벨을 떼세요.`};
+      return {pages, file: `라벨 ${job.order} ${pick[0].no}-${pick[pick.length - 1].no}.pdf`, note: `박스 ${pick.length}개 · 박스당 ${L.LABEL[job.brand].copies}장.`};
     });
   }
 
