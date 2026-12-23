@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-e34c826c">
+<meta name="build" content="dr-87ba02cb">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -936,9 +936,14 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     return Array.from({length: k}, (_, i) => base + (i < extra ? 1 : 0));
   }
 
+  // 2026 구성 문서·SR 을 SKU(스택) 수별로 센 결과가 아래 일반 규칙과 다른 앤도버 경우. 라일리는 두 오더 이상 나온 것이 모두 일반 규칙과 같다
+  const STACKS = {ANDOVER: {10: {28: [10, 10, 8]}}};
   // 구성 문서가 없을 때 케이스팩 카톤별 SKU 수. 앤도버 15Y 는 8개씩 채우고, 남는 것이 1~3개면 마지막 8개와 합쳐 둘로 (25 → 8,8,5,4).
   // 앤도버 10Y 는 12개까지 한 카톤, 넘으면 10개까지 고르게 (21 → 7,7,7). 그 밖은 한 카톤 최대에 맞춰 고르게
-  function caseSizes(brand, len, cp, total) {
+  function caseSizes(brand, len, cp, total, collection) {
+    const fixed = ((STACKS[brand] || {})[len] || {})[total];
+    if (fixed) return fixed.slice();
+    if (brand === 'ANDOVER' && len === 15 && total === 21 && /COLOR\s*CAMP/i.test(collection || '')) return [7, 7, 7];   // 컬러 캠프는 7색씩 세 묶음
     if (brand === 'ANDOVER' && len === 15 && total > 8) {
       const full = Math.floor(total / 8), rest = total % 8, out = Array(full).fill(8);
       if (rest >= 4) out.push(rest);
@@ -1052,7 +1057,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
         ? splitSkus('x-' + (list.length - alone), caseCap(it.brand, it.len, list.length - alone)).concat(splitSkus('x-' + alone, caseCap(it.brand, it.len)))
         : splitSkus(total && +total[1] === list.length ? it.cp : 'x-' + list.length, caseCap(it.brand, it.len, list.length));
       groups = sizes.map(n => ({...blank(), items: list.slice(at, at += n).map(x => ({...x, style}))}));
-    } else groups = caseSizes(it.brand, it.len, it.cp, +(/-(\d+)\s*$/.exec(it.cp) || [0, 0])[1]).map(n => ({...blank(), n}));
+    } else groups = caseSizes(it.brand, it.len, it.cp, +(/-(\d+)\s*$/.exec(it.cp) || [0, 0])[1], coll).map(n => ({...blank(), n}));
     const job = {id: it.id, type: 'cp', brand: it.brand, ch: it.ch, order: it.order, len: it.len, cp: it.cp, sets: it.sets,
       po: it.po, collection: coll, style, source: doc ? (doc.po ? 'po' : 'buyer') : list.length ? 'orderlist' : 'manual',
       groups, start: 0, printed: {}, rev: 0};
@@ -1933,7 +1938,35 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
   // ---------------------------------------------------------------- 앱 업데이트
   // 새 버전이 있으면 화면을 다시 열어 반영하고, 없으면 자료만 새로 받는다. 담아 둔 작업은 기기에 남는다
   const myBuild = () => (document.querySelector('meta[name="build"]') || {}).content;   // 파일 하나로 연 앱에는 없다
-  let updating = false;
+  let updating = false, checked = 0;
+  async function liveBuild() {
+    const res = await fetch('sw.js?' + Date.now(), {cache: 'no-store'});
+    return res.ok && ((await res.text()).match(/dr-[0-9a-f]{8}/) || [])[0];
+  }
+  async function reload(mine) {                                  // 안 올라간 작업을 올리고 새 버전으로 다시 연다
+    for (const job of Object.values(jobs).filter(j => j.dirty)) { clearTimeout(pushTimers[job.id]); await push(job); }
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.update().catch(() => {});
+    sessionStorage.setItem('dr_updated', mine);
+    location.reload();
+  }
+  // 담는 화면·창·글 입력 중에는 건드리지 않는다 (목록으로 나오면 그때 한다)
+  const busy = () => uploading || updating || !!$('#modal').className || (view.name !== 'home' && view.name !== 'order') ||
+    /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
+  // 앱을 열거나 다시 볼 때 [업데이트] 를 누르지 않아도 새 버전과 새 자료를 받는다 (1분에 한 번까지, 조용히)
+  async function autoUpdate(versionOnly) {
+    if (document.visibilityState !== 'visible' || !navigator.onLine || busy() || Date.now() - checked < 60000) return;
+    checked = Date.now();
+    try {
+      const mine = myBuild(), live = mine && await liveBuild();
+      if (live && live !== mine && sessionStorage.getItem('dr_tried') !== live) {    // 한 버전은 한 번만: 다시 여는 일이 되풀이되지 않게
+        if (busy()) { checked = 0; return; }
+        sessionStorage.setItem('dr_tried', live);
+        return await reload(mine);
+      }
+    } catch (_) { /* 인터넷이 약하면 다음에 */ }
+    if (!versionOnly && data && !busy()) await refresh(true);
+  }
   async function update() {
     if (updating) return;
     if (!navigator.onLine) return toast('인터넷 연결이 없습니다');
@@ -1942,16 +1975,9 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     try {
       const mine = myBuild();
       if (mine) {
-        const res = await fetch('sw.js?' + Date.now(), {cache: 'no-store'});
-        const live = res.ok && ((await res.text()).match(/dr-[0-9a-f]{8}/) || [])[0];
+        const live = await liveBuild();
         if (!live) throw new Error('새 버전을 확인하지 못했습니다');
-        if (live !== mine) {
-          for (const job of Object.values(jobs).filter(j => j.dirty)) { clearTimeout(pushTimers[job.id]); await push(job); }
-          const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-          if (reg) await reg.update().catch(() => {});
-          sessionStorage.setItem('dr_updated', mine);
-          return location.reload();
-        }
+        if (live !== mine) return await reload(mine);
       }
       await refresh();                                   // 자료도 새로 받고 결과를 알려 준다
     } catch (e) { toast('업데이트하지 못했습니다: ' + e.message); }
@@ -3023,6 +3049,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     } catch (err) { toast('불러오지 못했습니다: ' + err.message); }
   });
   window.addEventListener('popstate', () => {
+    setTimeout(autoUpdate, 300);                      // 담는 동안 미뤄 둔 업데이트 (화면이 바뀐 뒤에 판단)
     if (upov) {                                       // 올리는 동안 뒤로 가기는 막고, 끝난 안내만 닫는다
       history.pushState({}, '');
       if (uploading) { upov.small = false; return upPaint(); }
@@ -3037,14 +3064,9 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
   const flush = () => Object.values(jobs).filter(j => j.dirty && !j.conflict).forEach(j => push(j));
   window.addEventListener('online', flush);
   // 앱을 닫거나 다른 앱으로 넘어가면 4초 기다리지 않고 바로 올린다 (태블릿에서 저장 직후 앱을 닫는 경우)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else { upWake(); resume(); } });
-  // 30분 넘게 확인하지 않았으면 조용히 새 자료를 받는다. 작업 화면·창이 열려 있거나 글을 쓰는 중이면 건드리지 않는다
-  function resume() {
-    if (!data || uploading || document.visibilityState !== 'visible' || Date.now() - net.lastOk < 1800000) return;
-    if ($('#modal').className || (view.name !== 'home' && view.name !== 'order') || /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) return;
-    refresh(true);
-  }
-  setInterval(resume, 600000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else { upWake(); autoUpdate(); } });
+  window.addEventListener('pageshow', e => { if (e.persisted) autoUpdate(); });
+  setInterval(autoUpdate, 600000);
   window.addEventListener('beforeunload', e => { if (uploading) { e.preventDefault(); e.returnValue = ''; } });
 
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';   // 뒤로 갈 때 화면 위치는 앱이 정한다
@@ -3064,6 +3086,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       else toast('새 버전이 아직 내려오지 않았습니다. 잠시 뒤 다시 눌러 주세요');
     }
     refresh(true);
+    autoUpdate(true);                                 // 저장된 옛 화면으로 열렸으면 새 버전으로
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !demo) navigator.serviceWorker.register('sw.js').catch(() => {});
   })();
 })();
