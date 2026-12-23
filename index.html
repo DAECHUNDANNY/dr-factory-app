@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-7b35031e">
+<meta name="build" content="dr-e34c826c">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -36,7 +36,7 @@ section{margin:14px 0 4px}
 section>.progress{margin-bottom:8px}.prow{margin-top:6px}
 h2.sec,h4{margin:14px 0 6px;font-size:15px}
 .card.task{display:flex;align-items:center;gap:10px;margin-bottom:8px}
-.card.task>span:first-child{flex:1;display:flex;flex-direction:column}.card.task em{font-style:normal;font-size:22px;color:#99a}
+.card.task>span:first-child{flex:1;display:flex;flex-direction:column}.card.task em{font-style:normal;font-size:22px;color:#5b6170}
 .card.task.ok{background:#f1faf3;border-color:#b9dfc3}.card.task.o{border-color:#f3b58b}
 .warn.chrome .row{margin:8px 0 4px}
 .boxbar{position:sticky;top:var(--head,62px);z-index:4;display:flex;gap:8px;align-items:center;justify-content:space-between;height:56px;padding:0 12px;margin-bottom:8px;background:#fff;border:2px solid var(--accent);border-radius:12px;overflow:hidden;white-space:nowrap}
@@ -67,7 +67,7 @@ label.pick span{display:flex;flex-direction:column}
 .chip.big{font-size:18px;font-weight:700;min-width:84px;min-height:50px}
 .chip.big em{font-style:normal;color:var(--accent);margin-left:6px}
 .chip.picked{background:var(--accent);border-color:var(--accent);color:#fff}.chip.big.picked em{color:#fff}
-.chip.done{background:#eef0f4;color:#99a}.chip.done em{color:#1d6b33}
+.chip.done{background:#eef0f4;color:#5b6170}.chip.done em{color:#1d6b33}
 .seg{padding:9px 18px;border-radius:8px;border:1px solid #c3c8d4;background:#fff}.seg.on{background:#14213d;color:#fff}@media(max-width:400px){.seg{padding:9px 12px}}
 .field{border:2px solid #ffb000;background:#fffbe9;border-radius:8px;padding:4px 16px;font-size:22px;font-weight:700;min-width:88px;min-height:var(--touch)}
 .field.auto{border-color:#d7dbe3;background:#f3f4f7}
@@ -106,7 +106,7 @@ table{width:100%;border-collapse:collapse;background:#fff;font-size:14px;margin:
 td,th{border:1px solid #c3c8d4;padding:4px 6px;text-align:left}
 .warn{background:#fff4d6;border:1px solid #e0bf00;border-radius:8px;padding:8px 10px;margin:6px 0;font-size:14px}
 .warn.err{background:#fde8e6;border-color:#d93025}
-details{margin:6px 0}
+details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cursor:pointer}
 #modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:20;padding:14px}
 #modal.on{display:flex}body.lock{overflow:hidden}#modal .box,.skulist,.sheets{overscroll-behavior:contain}
 #modal .box{background:#fff;border-radius:16px;padding:16px;width:100%;max-width:420px;max-height:92vh;overflow:auto}
@@ -117,9 +117,9 @@ details{margin:6px 0}
 .keys button{border:1px solid #c3c8d4;border-radius:10px;padding:14px;font-size:24px;font-weight:700;background:#f7f8fa}
 .files{margin:0 0 6px 18px;word-break:break-all}
 #modal .box.wide{max-width:860px;padding:12px}
-#modal .box.pk{display:flex;flex-direction:column;max-height:94vh;max-height:94dvh;overflow:hidden}#modal .box.pk h3{margin-bottom:4px;flex:none}#modal .box.pk h3 small{font-weight:400;font-size:12px;margin-left:6px}
+#modal .box.pk{display:flex;flex-direction:column;max-height:94vh;max-height:94dvh;overflow:hidden}#modal .box.pk h3{margin-bottom:4px;flex:none}#modal .box.pk h3 small{font-weight:400;font-size:var(--tiny);margin-left:6px}
 #modal .box.pk .zbar{flex:none;margin:2px 0 6px}#modal .box.pk .sheets{flex:1;min-height:120px;max-height:none}
-.pkact{flex:none;display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px;margin-top:10px}.pkact .btn{margin:0;padding:8px 4px;min-height:58px;font-size:15px;line-height:1.25;display:flex;flex-direction:column;align-items:center;justify-content:center;word-break:keep-all}.pkact .btn small{font-size:11px;margin-top:2px}
+.pkact{flex:none;display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px;margin-top:10px}.pkact .btn{margin:0;padding:8px 4px;min-height:58px;font-size:15px;line-height:1.25;display:flex;flex-direction:column;align-items:center;justify-content:center;word-break:keep-all}.pkact .btn small{font-size:var(--tiny);margin-top:2px}
 #modal .box.pk .pkclose{flex:none;margin-top:8px;padding:10px}
 .sheets{overflow:auto;max-height:68vh;touch-action:pan-x pan-y pinch-zoom}.sheets canvas{display:block;width:100%;height:auto;border:1px solid #999;margin-bottom:8px}.sheets canvas{width:calc(var(--z,100)*1%);max-width:none}.sheets{touch-action:pan-x pan-y}.zbar{display:flex;gap:8px;align-items:center;margin:4px 0 8px}.zbar button{min-height:44px;min-width:56px;border:1px solid #999;border-radius:8px;background:#fff;font-size:20px;font-weight:700}.zbar span{min-width:52px;text-align:center;font-weight:700}
 #toast{position:fixed;left:12px;right:12px;bottom:76px;background:#14213d;color:#fff;border-radius:10px;padding:12px 14px;display:none;z-index:30;text-align:center;pointer-events:none}
@@ -924,9 +924,9 @@ details{margin:6px 0}
   const capBrand = job => job.ch === 'MAKOWER' ? 'MAKOWER' : job.brand;
   const boxCap = (brand, len) => (BOX_CAP[brand] || {})[len] || Math.max(1, Math.floor(120 / len));
 
-  // 케이스팩 한 카톤의 SKU 수는 낱개 박스와 다르다 (2026 출고분 대조): 앤도버 15Y 는 8.
+  // 케이스팩 한 카톤의 SKU 수는 낱개 박스와 다르다 (2026 구성 문서·SR 대조): 앤도버 10Y 는 10 까지 고르게, 15Y 는 8.
   // 라일리 10Y 는 12 까지지만 SKU 가 딱 13 이면 한 카톤 (7+6 으로 나누지 않는다. 25 는 9+8+8 그대로)
-  const CASE_CAP = {ANDOVER: {15: 8}};
+  const CASE_CAP = {ANDOVER: {10: 10, 15: 8}};
   const caseCap = (brand, len, total) => brand === 'RILEY' && len === 10 && total === 13 ? 13 : (CASE_CAP[brand] || {})[len] || boxCap(brand, len);
   // CP 이름 끝 숫자 = 전체 SKU 수. 구성 문서가 없으면 한 카톤에 드는 수를 넘지 않게 고르게 나눈다
   function splitSkus(cp, max) {
@@ -934,6 +934,19 @@ details{margin:6px 0}
     if (!total) return [0];
     const k = Math.ceil(total / (max || 12)), base = Math.floor(total / k), extra = total - base * k;
     return Array.from({length: k}, (_, i) => base + (i < extra ? 1 : 0));
+  }
+
+  // 구성 문서가 없을 때 케이스팩 카톤별 SKU 수. 앤도버 15Y 는 8개씩 채우고, 남는 것이 1~3개면 마지막 8개와 합쳐 둘로 (25 → 8,8,5,4).
+  // 앤도버 10Y 는 12개까지 한 카톤, 넘으면 10개까지 고르게 (21 → 7,7,7). 그 밖은 한 카톤 최대에 맞춰 고르게
+  function caseSizes(brand, len, cp, total) {
+    if (brand === 'ANDOVER' && len === 15 && total > 8) {
+      const full = Math.floor(total / 8), rest = total % 8, out = Array(full).fill(8);
+      if (rest >= 4) out.push(rest);
+      else if (rest) out.splice(full - 1, 1, Math.ceil((8 + rest) / 2), Math.floor((8 + rest) / 2));
+      return out;
+    }
+    if (brand === 'ANDOVER' && len === 10 && total > 0 && total <= 12) return [total];
+    return splitSkus(cp, caseCap(brand, len, total));
   }
 
   // 드롭십 오더(DCUD-n)는 본 오더(DCU-n-1)와 한 묶음이다
@@ -1039,7 +1052,7 @@ details{margin:6px 0}
         ? splitSkus('x-' + (list.length - alone), caseCap(it.brand, it.len, list.length - alone)).concat(splitSkus('x-' + alone, caseCap(it.brand, it.len)))
         : splitSkus(total && +total[1] === list.length ? it.cp : 'x-' + list.length, caseCap(it.brand, it.len, list.length));
       groups = sizes.map(n => ({...blank(), items: list.slice(at, at += n).map(x => ({...x, style}))}));
-    } else groups = splitSkus(it.cp, caseCap(it.brand, it.len, +(/-(\d+)\s*$/.exec(it.cp) || [])[1])).map(n => ({...blank(), n}));
+    } else groups = caseSizes(it.brand, it.len, it.cp, +(/-(\d+)\s*$/.exec(it.cp) || [0, 0])[1]).map(n => ({...blank(), n}));
     const job = {id: it.id, type: 'cp', brand: it.brand, ch: it.ch, order: it.order, len: it.len, cp: it.cp, sets: it.sets,
       po: it.po, collection: coll, style, source: doc ? (doc.po ? 'po' : 'buyer') : list.length ? 'orderlist' : 'manual',
       groups, start: 0, printed: {}, rev: 0};
@@ -1373,7 +1386,7 @@ details{margin:6px 0}
     return out;
   }
 
-  return {CHANNEL, BRAND, buyerLabel, items, shipTotals, styleOf, needsChrome, chromeUrl, orderGroups, shipInfo, kindOf, KINDS, muSpec, jobStyle, leftOut, lenClash, shipKey, numbersOf, locked, planNumbers, applyNumber, overlaps, changesFor, changeText, packingHead, boxCap, autoPack, setStart, overBoxes, collection, shortName, titles, dropLine, splitSkus, newCaseJob, skuList, options, reslice, ends, mix, size, changed, ranges, caseCartons,
+  return {CHANNEL, BRAND, buyerLabel, items, shipTotals, styleOf, needsChrome, chromeUrl, orderGroups, shipInfo, kindOf, KINDS, muSpec, jobStyle, leftOut, lenClash, shipKey, numbersOf, locked, planNumbers, applyNumber, overlaps, changesFor, changeText, packingHead, boxCap, autoPack, setStart, overBoxes, collection, shortName, titles, dropLine, splitSkus, caseSizes, newCaseJob, skuList, options, reslice, ends, mix, size, changed, ranges, caseCartons,
     caseCpn, checkCase, newDropJob, refreshDrop, packedMap, remaining, addBox, put, boxInfo, setNumber, nextNumber, checkDrop,
     closedBoxes, dropCartons, packRows, letter, design};
 });
@@ -1567,7 +1580,7 @@ details{margin:6px 0}
   const BUZZ = {key: 15, put: 35, off: [20, 60, 20], ok: [30, 70, 80], warn: [80, 60, 80], no: [50, 50, 50, 50, 50]};
   function buzz(kind) { try { if (navigator.vibrate && LS.get('dr_vibe', true)) navigator.vibrate(BUZZ[kind]); } catch (_) { /* 지원하지 않으면 조용히 */ } }
   // kind: 없으면 '안 되는 것' 알림, 'ok' 는 성공, 'info' 는 진동 없음
-  function toast(msg, kind) { if (kind !== 'info') buzz(kind || 'no'); const t = $('#toast'); t.textContent = msg; t.className = 'on'; clearTimeout(t._h); t._h = setTimeout(() => t.className = '', 3200); }
+  function toast(msg, kind) { if (kind !== 'info') buzz(kind || 'no'); const t = $('#toast'); t.textContent = msg; t.className = 'on'; clearTimeout(t._h); t._h = setTimeout(() => t.className = '', Math.min(9000, 2600 + String(msg).length * 90)); }
 
   // ---------------------------------------------------------------- 자료
   function db(mode, value, name) {
@@ -1991,10 +2004,15 @@ details{margin:6px 0}
   const pend = (key, name) => { const p = LS.get(PEND, {}); if (name) p[key] = name; else delete p[key]; LS.set(PEND, p); };
   let upov = null, upTimer = 0, upLock = null;   // upov: {phase:'run'|'ok'|'fail', files, done, cur, error, t0, small, retry}
   const upSec = () => Math.round((Date.now() - upov.t0) / 1000);
-  function upWake() {                        // 화면이 꺼지지 않게. 다른 앱에 다녀오면 풀리므로 다시 잡는다
-    if (!uploading || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
-    navigator.wakeLock.request('screen').then(l => { if (!uploading) return l.release(); if (upLock) upLock.release().catch(() => {}); upLock = l; }).catch(() => {});
+  // 올리는 동안과 담는 화면에서는 화면이 꺼지지 않게. 다른 앱에 다녀오면 풀리므로 다시 잡는다
+  const wantAwake = () => uploading || ((view.name === 'cp' || view.name === 'dr') && LS.get('dr_awake', true));
+  function upWake() {
+    if (!navigator.wakeLock) return;
+    if (!wantAwake()) return upRelease();
+    if (document.visibilityState !== 'visible' || (upLock && !upLock.released)) return;
+    navigator.wakeLock.request('screen').then(l => { if (!wantAwake()) return l.release(); if (upLock) upLock.release().catch(() => {}); upLock = l; }).catch(() => {});
   }
+  function upRelease() { if (upLock) upLock.release().catch(() => {}); upLock = null; }
   function upShow(files, done, retry) {
     upov = {phase: 'run', files, done, cur: 0, error: '', t0: Date.now(), small: false, retry};
     clearInterval(upTimer);
@@ -2005,7 +2023,7 @@ details{margin:6px 0}
     }, 1000);
     upWake(); upPaint();
   }
-  function upStop() { clearInterval(upTimer); if (upLock) upLock.release().catch(() => {}); upLock = null; }
+  function upStop() { clearInterval(upTimer); upWake(); }
   function upClose() { upStop(); upov = null; const b = $('#upov'); if (b) b.remove(); }
   function upPaint() {
     let box = $('#upov');
@@ -2113,6 +2131,7 @@ details{margin:6px 0}
     }
     const job = jobs[view.id];
     if (job && $('#sync')) $('#sync').textContent = syncText(job);
+    upWake();
   }
   const WAIT = ['대기', ''], WORK = ['작업 중', 'o'], END = [DONE, 'ok'];
   function status(it) {
@@ -2301,6 +2320,7 @@ details{margin:6px 0}
     return bar('설정', '', true) + `<main>` + (installEvt ? '<div class="card"><button class="btn wide" data-a="install">이 기기에 앱 설치 (홈 화면에 아이콘)</button></div>' : '') + `<div class="card"><label>주소 (Apps Script 웹 앱 URL)<input id="url" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>` +
       `<label>받기 코드<input id="code" value="${esc(cfg.code)}" autocapitalize="characters"></label><button class="btn wide" data-a="saveCfg">저장하고 자료 받기</button></div>` +
       (navigator.vibrate ? `<div class="card"><label class="pick"><input type="checkbox" id="vibe" ${LS.get('dr_vibe', true) ? 'checked' : ''}> 작업 진동 (담기·빼기·마감·경고)</label></div>` : '') +
+      (navigator.wakeLock ? `<div class="card"><label class="pick"><input type="checkbox" id="awake" ${LS.get('dr_awake', true) ? 'checked' : ''}> 담는 동안 화면 켜 두기</label></div>` : '') +
       `<div class="card"><b>파일로 불러오기</b><p class="lbl">본사 프로그램의 [파일로 저장] 자료(dr_data.json)</p><input type="file" id="file" accept=".json,application/json" aria-label="자료 파일"></div>` +
       `<p class="lbl">${data ? '현재 자료 ' + esc(data.made) : '자료 없음'}</p></main>`;
   }
@@ -2992,6 +3012,7 @@ details{margin:6px 0}
     const t = e.target;
     if (t.id === 'all') { takeAll = t.checked; LS.set('dr_takeall', takeAll); }
     if (t.id === 'vibe') { LS.set('dr_vibe', t.checked); buzz('ok'); }
+    if (t.id === 'awake') LS.set('dr_awake', t.checked);
     if (t.id !== 'file' || !t.files.length) return;
     try {
       const d = JSON.parse(await t.files[0].text());
