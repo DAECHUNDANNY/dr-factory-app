@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-3e8cfc4c">
+<meta name="build" content="dr-39db4fe4">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -2488,7 +2488,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     cpn: (job.brand === 'ANDOVER' ? L.andoverCpnPages : L.rileyCpnPages)(M.caseCpn(job), data.barcodes, cpnTogether(job))});
   function labelCase(job) {
     const R = M.ranges(job);
-    printBox(job, '라벨 프린터 출력', `${job.groups.map((g, i) => `<label class="pick"><input type="checkbox" data-pick="${i}" checked> 묶음 ${M.letter(i)} · ${R[i].start} ~ ${R[i].end}</label>`).join('')}` +
+    printBox(job, '라벨 프린터 출력', `<div class="picks">${job.groups.map((g, i) => `<label class="pick"><input type="checkbox" data-pick="${i}" checked><span><b>묶음 ${M.letter(i)} · ${g.count}카톤 · ${R[i].start} ~ ${R[i].end}</b><small class="lbl">${M.size(g)}컬러 · ${M.size(g) * job.len} YDS/카톤 · ${esc(groupLine(g))}</small></span></label>`).join('')}</div>` +
       '<details><summary>번호 범위로 일부만 뽑기</summary><div class="row"><input id="from" inputmode="numeric" placeholder="처음"><input id="to" inputmode="numeric" placeholder="끝"></div></details>', () => {
       const picked = new Set([...document.querySelectorAll('[data-pick]:checked')].map(e => +e.dataset.pick));
       // 처음·끝 가운데 하나만 넣으면 그 번호 한 카톤
@@ -2773,6 +2773,15 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       unit: boxes && boxes[0] && boxes[0].unit === 'MTS' ? 'M' : 'Y'};
   }
 
+  // 고르거나 확인하는 창에도 무엇이 들었는지 보이게 하는 한 줄들
+  const boxLines = (job, b) => M.boxInfo(job, b).lines.map(l => l.dsn + ' ' + l.color + '×' + l.n).join(', ') || '비어 있음';
+  const groupLine = g => g.items.length ? M.mix(g).map(([d, colors]) => d + ' ' + colors.join('·')).join(' / ') : `${skuText(g.dsnFrom, g.colorFrom)} ~ ${skuText(g.dsnTo, g.colorTo)}`;
+  function sumText(list) {                        // 작업들의 카톤 수와 수량 (야드·미터는 따로)
+    const rows = list.map(summaryRow), n = rows.reduce((s, r) => s + r.boxes, 0);
+    const of = u => rows.filter(r => r.unit === u).reduce((s, r) => s + r.qty, 0);
+    return `${comma(n)}카톤 · ${[of('Y') ? comma(of('Y')) + 'Y' : '', of('M') ? comma(of('M')) + 'M' : ''].filter(Boolean).join(' + ') || '0'}`;
+  }
+
   // ---------------------------------------------------------------- 본사에 한번에 보내기
   // 구좌(채널)를 골라 그 안의 케이스팩·드롭십·어드밴스 서류를 종류별 한 파일씩으로 합친다
   function sendHQ(finished) { return waitFor('작업을 확인하는 중…', () => openSend(finished)); }
@@ -2792,7 +2801,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       const mine = rows.filter(r => r.it.ch === ch), ready = mine.filter(r => !r.why);
       const sent = mine.filter(r => r.job && r.job.sent).length, again = mine.filter(r => r.job && r.job.resend).length;
       const rest = mine.filter(r => r.why).map(r => `<small class="lbl">빠짐 · ${esc(lenText(r.it))}${r.it.type === 'cp' ? '' : ' ' + esc(r.it.order)}: ${esc(r.why)}</small>`).join('');
-      return `<label class="pick"><input type="checkbox" data-ch="${esc(ch)}" ${ready.length ? 'checked' : 'disabled'}><span><b>${esc(M.CHANNEL[ch] || ch)} · ${ready.length}/${mine.length}건</b>${sent ? ` <span class="sent">보냄 ${sent}건</span>` : ''}${again ? ` <span class="chg">수정됨 ${again}건</span>` : ''}${rest}</span></label>`;
+      return `<label class="pick"><input type="checkbox" data-ch="${esc(ch)}" ${ready.length ? 'checked' : 'disabled'}><span><b>${esc(M.CHANNEL[ch] || ch)} · ${ready.length}/${mine.length}건${ready.length ? ' · ' + sumText(ready.map(r => r.job)) : ''}</b>${sent ? ` <span class="sent">보냄 ${sent}건</span>` : ''}${again ? ` <span class="chg">수정됨 ${again}건</span>` : ''}${rest}</span></label>`;
     }).join('');
     const can = rows.some(r => !r.why);
     // 고친 것을 다시 보낼 때: 전에 보낸 작업이 모두 들어가야 드라이브에 옛 내용이 남지 않는다
@@ -2802,7 +2811,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     const ready = rows.filter(r => !r.why).length, out = rows.filter(r => r.why);
     const missing = !out.length ? '' : `<div class="warn">빠지는 작업 ${out.length}건<br>${out.map(r => `<small>${esc(itemName(r.it))}: ${esc(r.why)}</small>`).join('<br>')}</div>`;
     // 보통은 전부 보낸다. 고르는 것은 접어 둔다
-    modal(`<h3>${finished === true ? '패킹리스트 모두 완료 · 본사발송' : '본사발송'}</h3><p><b>작업 ${ready}건을 본사로 보냅니다</b></p>${missing}${reasons}` +
+    modal(`<h3>${finished === true ? '패킹리스트 모두 완료 · 본사발송' : '본사발송'}</h3><p><b>작업 ${ready}건을 본사로 보냅니다</b><br><span class="lbl">${ready ? sumText(rows.filter(r => !r.why).map(r => r.job)) : ''}</span></p>${missing}${reasons}` +
       `<button class="btn wide" data-m="ok" ${can ? '' : 'disabled'}>${can ? '본사로 보내기' : '보낼 수 있는 작업이 없습니다'}</button>` +
       `<details><summary>일부만 보내기</summary>${list}<label class="pick done"><input type="checkbox" id="markDone" checked> <span><b>보내면 패킹리스트 완료 처리</b></span></label></details>` +
       `<button class="btn g wide" data-m="view" ${can ? '' : 'disabled'}>보낼 패킹리스트 보기</button><button class="btn off wide" data-m="x">닫기</button>`, m => {
@@ -2928,7 +2937,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       const list = groupNow().items.filter(it => status(it) !== END).map(it => ({it, job: jobs[it.id], why: blocker(jobs[it.id])}));
       const rows = list.map(({it, job, why}, i) => {
         const warn = why || !job ? [] : (job.type === 'cp' ? M.checkCase(job, []) : M.checkDrop(job)).warnings;
-        return `<label class="pick"><input type="checkbox" data-pick="${i}" ${why ? 'disabled' : 'checked'}><span><b>${esc(itemName(it))}</b><small class="lbl">${esc(why || warn.join(' / '))}</small></span></label>`;
+        return `<label class="pick"><input type="checkbox" data-pick="${i}" ${why ? 'disabled' : 'checked'}><span><b>${esc(itemName(it))}</b><small class="lbl">${esc(why || [sumText([job]), ...warn].join(' / '))}</small></span></label>`;
       }).join('');
       modal(`<h3>패킹리스트 완료</h3>${rows}<button class="btn wide" data-m="ok">체크한 작업 완료</button><button class="btn off wide" data-m="x">취소</button>`, m => {
         if (m !== 'ok') return close();
@@ -2982,7 +2991,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     }, [], 99),
     detail: (d, job) => detail(job, +d.g),
     addGroup: (d, job) => { job.groups.push({items: [], n: 0, count: job.sets, fixed: 0, dsnFrom: '', dsnTo: '', colorFrom: '', colorTo: ''}); save(job); render(); },
-    delGroup: (d, job) => confirmWarn('어느 묶음을 지울까요?', job.groups.map((g, i) => [`묶음 ${M.letter(i)} (${M.size(g)})`, () => { job.groups.splice(i, 1); save(job); render(); }])),
+    delGroup: (d, job) => confirmWarn('어느 묶음을 지울까요?', job.groups.map((g, i) => [`묶음 ${M.letter(i)} · ${M.size(g)}컬러 · ${g.count}카톤 · ${groupLine(g)}`, () => { job.groups.splice(i, 1); save(job); render(); }])),
     reset: (d, job) => confirmWarn('구성·카톤 수를 처음대로 돌릴까요?', [['처음대로', () => {
       const fresh = M.newCaseJob(data, items.find(x => x.id === job.id));
       jobs[job.id] = {...fresh, start: job.start, autoNo: job.autoNo, rev: job.rev,
@@ -3059,7 +3068,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       if (from.closed && !from.auto) return toast('마감한 박스입니다. [다시 열기] 후 옮기세요');
       const targets = job.boxes.filter(b => b !== from && (!b.closed || b.auto));      // 마감한 박스에는 넣지 않는다
       if (!targets.length) return toast('옮길 다른 박스가 없습니다');
-      choose('어느 박스로 옮길까요?', targets.map(b => [String(b.no || '박스 ' + b.name), () => { const n = from.items[d.k]; M.put(b, d.k, n); M.put(from, d.k, -n); buzz('put'); save(job); render(); }]));
+      choose('어느 박스로 옮길까요?', targets.map(b => [`${b.no || '박스 ' + b.name} · ${M.boxInfo(job, b).pcs} PCS · ${boxLines(job, b)}`, () => { const n = from.items[d.k]; M.put(b, d.k, n); M.put(from, d.k, -n); buzz('put'); save(job); render(); }]));
     },
     closeBox: (d, job) => {
       const b = job.boxes.find(x => x.id === sel);
@@ -3087,7 +3096,8 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       const i = job.boxes.findIndex(x => x.id === sel);
       const go = () => { job.boxes.splice(i, 1); sel = null; buzz('off'); save(job); render(); };
       if (!Object.keys(job.boxes[i].items).length) return go();
-      confirmWarn('담은 것이 있는 박스입니다. 지울까요?', [['지우기', go]]);
+      const b = job.boxes[i];
+      confirmWarn(`${b.no || '박스 ' + b.name} (${boxLines(job, b)}) 를 지울까요?`, [['지우기', go]]);
     },
     labelDrop: (d, job) => synced(job, labelDrop)
   };
