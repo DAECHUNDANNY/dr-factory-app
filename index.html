@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-4064eba9">
+<meta name="build" content="dr-d5f1d73c">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -1669,8 +1669,8 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       else if (!quiet) toast('최신 자료입니다', 'ok');
       const list = await api({action: 'getjobs'});
       if (list.ok) { server = {}; list.jobs.forEach(j => server[j.id] = j); prune(); }
-      // 인터넷이 없을 때 저장해 못 올린 작업을 올린다 (겹친 것은 화면에서 고른다)
-      for (const job of Object.values(jobs).filter(j => j.dirty && !j.conflict)) await push(job);
+      // 인터넷이 없을 때 저장해 못 올린 작업을 올린다
+      for (const job of Object.values(jobs).filter(j => j.dirty)) await push(job);
     } catch (e) { if (!quiet || net.bad) toast(net.bad ? '받기 코드가 맞지 않습니다. 설정에서 코드를 확인하세요' : '받지 못했습니다: ' + e.message, net.bad ? undefined : 'no'); }
     render();
   }
@@ -1752,7 +1752,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     const open = new Set(items.filter(it => !it.past).map(it => it.id));
     let n = 0;
     for (const [id, j] of Object.entries(jobs)) {
-      if (open.has(id) || id === view.id || j.dirty || j.conflict || !j.rev || !server[id] || server[id].rev < j.rev) continue;
+      if (open.has(id) || id === view.id || j.dirty || !j.rev || !server[id] || server[id].rev < j.rev) continue;
       if (!(Date.now() - Date.parse(j.updated) > KEEP_MS)) continue;
       delete jobs[id];
       n++;
@@ -1804,21 +1804,17 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     pushing[job.id] = true;
     const stamp = job.updated;
     try {
-      // 보낸 표식을 먼저 적어 둔다: 저장은 됐는데 답이 끊기면, 시트의 표식+수정 시각으로 내가 쓴 것인지 안다
-      // (옛 앱은 받은 표식을 그대로 달고 저장하지만 수정 시각이 달라진다)
-      job.token = Math.random().toString(36).slice(2, 10);
-      job.tokens = (job.tokens || []).concat(job.token + job.updated).slice(-20);
-      saveLocal();
-      const {dirty, conflict, changes, err, tokens, ...body} = job;
+      const {dirty, conflict, changes, err, ...body} = job;
       if (!job.bigWarned && JSON.stringify(body).length > SIZE_WARN) { job.bigWarned = true; toast('이 작업이 시트 저장 한도에 가깝습니다. 본사에 알려 주세요', 'info'); }
       const r = await api({action: 'savejob', job: body, base: job.rev || 0, force: !!force, rows: M.packRows(job),
         summary: `${M.BRAND[job.brand]} ${job.order} ${M.CHANNEL[job.ch] || job.ch} ${job.type === 'cp' ? '케이스팩 ' + job.len + 'Y' : '드롭십'}${job.resend ? ' · 수정 후 미발송' : ''} · ${job.state === 'done' ? DONE : '작업 중'}`});
       const now = jobs[job.id] || job;                     // 올리는 사이에 새 자료가 작업을 새로 만들었을 수 있다
-      if (r.ok) { now.rev = r.rev; now.conflict = null; delete now.err; if (now === job && job.updated === stamp) job.dirty = false; saveLocal(); }
+      if (r.ok) { now.rev = r.rev; delete now.err; if (now === job && job.updated === stamp) job.dirty = false; saveLocal(); }
       else if (r.conflict) {
+        // 공장은 태블릿 1대라 묻지 않는다: 더 나중에 고친 쪽이 남는다 (예전에 시험한 폰의 작업이 덮지 않게)
         const sv = await api({action: 'getjob', id: job.id});
-        if (sv.ok && sv.job.token && (now.tokens || job.tokens).includes(sv.job.token + sv.job.updated)) { now.rev = sv.rev; now.conflict = null; delete now.err; saveLocal(); later(now); }
-        else { now.conflict = {rev: r.rev, at: r.at}; delete now.err; saveLocal(); render(); }
+        if (sv.ok && String(now.updated || '') >= String(sv.job.updated || '')) { now.rev = sv.rev; delete now.err; saveLocal(); later(now); }
+        else if (sv.ok && await pull(job.id)) render();
       } else {
         if (job.err !== r.error) toast(r.error, 'info');   // 같은 오류는 한 번만 알린다
         job.err = r.error; saveLocal();
@@ -1828,16 +1824,13 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     if (view.name === 'home' && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) render();   // 검색창에 쓰는 중이면 건드리지 않는다
     const s = $('#sync'); if (s && view.id === job.id) s.textContent = syncText(job);
   }
-  const syncText = job => !cfg.url ? '이 기기에 저장됨' : job.conflict ? '겹침 · 올리지 못함' : job.err && job.dirty ? '저장됨 · 올리지 못함' : job.dirty ? '저장됨 · 올리기 대기' : '저장·공유됨';
-  const pendingJobs = () => Object.values(jobs).filter(j => j.dirty && !j.conflict);
+  const syncText = job => !cfg.url ? '이 기기에 저장됨' : job.err && job.dirty ? '저장됨 · 올리지 못함' : job.dirty ? '저장됨 · 올리기 대기' : '저장·공유됨';
+  const pendingJobs = () => Object.values(jobs).filter(j => j.dirty);
   // 첫 화면 위의 상태 줄: 코드 오류 · 올리지 못한 작업 · 오래된 확인 · 본사 자동 올리기 멈춤
   function statusStrip() {
     const out = [], hours = ms => Math.floor(ms / 3600000);
     if (!cfg.url) return '';
     if (net.bad) out.push(`<div class="warn err">받기 코드가 맞지 않아 자료를 받지 않고 있습니다. <button class="chip" data-a="settings">설정에서 코드 고치기</button></div>`);
-    const stuck = Object.values(jobs).filter(j => j.conflict);
-    if (stuck.length) out.push(`<div class="warn err">다른 기기와 겹쳐 <b>올라가지 않은 작업 ${stuck.length}건</b>. 눌러서 어느 내용을 남길지 고르세요.<div class="row">${
-      stuck.map(j => items.some(it => it.id === j.id) ? `<button class="chip" data-a="stuck" data-id="${esc(j.id)}">${esc(j.order)} · ${esc(M.CHANNEL[j.ch] || j.ch)} ${j.type === 'cp' ? j.len + 'Y' : '드롭십'}</button>` : `<span>${esc(j.order)} (지금 자료에 없는 오더)</span>`).join('')}</div></div>`);
     const wait = pendingJobs();
     if (wait.length) {
       const why = wait.find(j => j.err);
@@ -1854,7 +1847,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     try {
       const r = await api({action: 'getjob', id});
       if (!r.ok) throw new Error(r.error);
-      jobs[id] = {...r.job, rev: r.rev, dirty: false, conflict: null};
+      jobs[id] = {...r.job, rev: r.rev, dirty: false};
       const it = items.find(x => x.id === id);
       if (it) reconcile(it);
       saveLocal();
@@ -1872,14 +1865,11 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       if (!list.ok) throw new Error(list.error);
       server = {}; list.jobs.forEach(j => server[j.id] = j);
       const need = shipmentItems(id).filter(x => server[x.id] && (!jobs[x.id] || (server[x.id].rev > (jobs[x.id].rev || 0) && !jobs[x.id].dirty)));
-      if (need.length) toast('다른 기기의 작업을 받는 중…', 'info');
+      if (need.length) toast('작업 내용을 받는 중…', 'info');
       for (const x of need) if (!await pull(x.id)) throw new Error('pull');
       renumber(id);
       return true;
-    } catch (_) {
-      toast('다른 기기의 카톤번호를 확인하지 못했습니다. 번호가 겹치지 않는지 확인하세요', 'info');
-      return false;
-    }
+    } catch (_) { return false; }                        // 인터넷이 없으면 이 기기의 번호 그대로 간다
   }
   // 번호를 맞춘 뒤의 작업으로 go 를 한다. 받는 동안 다른 화면으로 갔거나 또 누르면 그만
   async function synced(job, go) {
@@ -2341,7 +2331,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       const mine = g.items.filter(it => M.kindOf(it) === k);
       return mine.length ? `<h2 class="sec">${k} <span class="lbl">${doneCount(mine)}/${mine.length}</span></h2>` + mine.map(it => {
         const [label, cls] = status(it);
-        return `<button class="card task ${cls}" data-a="enter" data-id="${esc(it.id)}"><span><b>${esc(itemName(it))}</b><small class="lbl">${jobs[it.id] && jobs[it.id].conflict ? '<span class="chg">겹침 · 올리지 못함</span> ' : ''}${jobs[it.id] && jobs[it.id].resend ? '<span class="chg">수정됨 · 다시 보내야 함</span> ' : ''}${unseen(it).length ? '<span class="chg">수량 변경</span> ' : ''}${esc(qtyText(it))}${jobs[it.id] && jobs[it.id].sent ? ' <span class="sent">· 본사 보냄 ' + sentDay(jobs[it.id].sent) + '</span>' : ''}</small></span><span class="tag ${cls}">${label}</span><em>›</em></button>`;
+        return `<button class="card task ${cls}" data-a="enter" data-id="${esc(it.id)}"><span><b>${esc(itemName(it))}</b><small class="lbl">${jobs[it.id] && jobs[it.id].resend ? '<span class="chg">수정됨 · 다시 보내야 함</span> ' : ''}${unseen(it).length ? '<span class="chg">수량 변경</span> ' : ''}${esc(qtyText(it))}${jobs[it.id] && jobs[it.id].sent ? ' <span class="sent">· 본사 보냄 ' + sentDay(jobs[it.id].sent) + '</span>' : ''}</small></span><span class="tag ${cls}">${label}</span><em>›</em></button>`;
       }).join('') : '';
     }).join('');
     const next = g.items.find(it => status(it) !== END);
@@ -2409,14 +2399,13 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
         `<div class="row">${sku}<span class="lbl">카톤 수</span><button class="field" data-a="count" data-g="${i}">${g.count}</button><b>${R[i].start == null ? '' : '카톤 ' + R[i].start + ' ~ ' + R[i].end}</b></div></div>`;
     }).join('');
     const total = job.groups.reduce((s, g) => s + g.count, 0), yards = job.groups.reduce((s, g) => s + g.count * M.size(g) * job.len, 0);
-    return bar(`${M.CHANNEL[job.ch] || job.ch} · ${job.len}Y CP`, `${job.order} · ${job.cp} · PO ${job.po}`, true) + `<main>${qtyBanner(job)}${muBanner(job)}${conflictBanner(job)}` +
+    return bar(`${M.CHANNEL[job.ch] || job.ch} · ${job.len}Y CP`, `${job.order} · ${job.cp} · PO ${job.po}`, true) + `<main>${qtyBanner(job)}${muBanner(job)}` +
       `<div class="card"><div class="starts">${starts}</div></div>` +
       (andover ? `<div class="card"><div class="row"><span class="lbl">COLLECTION</span><button class="chip" data-a="coll">${esc(job.collection || '입력하세요')}</button><span class="lbl">STYLE</span>${styleChip(job)}</div></div>` : '') +
       `${groups}${M.leftOut(data, job).length ? `<div class="warn">케이스팩에서 뺀 판넬·와이드 ${M.leftOut(data, job).length}개: ${esc(M.leftOut(data, job).map(x => x.dsn + ' ' + x.color).join(', '))}<br><small>넣어야 하면 묶음을 눌러 추가하세요</small></div>` : ''}<div class="row"><button class="chip" data-a="addGroup">＋ 묶음</button>${job.groups.length > 1 ? '<button class="chip" data-a="delGroup">묶음 삭제</button>' : ''}<button class="chip" data-a="reset">처음 구성으로</button></div>` +
       `<div class="row between"><b>${total}카톤 · ${comma(yards)} YDS</b></div>${checkBox(chk)}${sendButton()}</main>`;
   }
   const checkBox = c => c.errors.map(e => `<div class="warn err">${esc(e)}</div>`).join('') + c.warnings.map(e => `<div class="warn">${esc(e)}</div>`).join('');
-  const conflictBanner = job => job.conflict ? `<div class="warn err">다른 기기에서 먼저 저장했습니다 (${esc(job.conflict.at)}). <button class="chip" data-a="takeServer">그 내용 불러오기</button> <button class="chip" data-a="keepMine">내 것으로 덮기</button></div>` : '';
 
   function caseReady(job) {
     const c = M.checkCase(job, []);
@@ -2687,7 +2676,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     const table = numbered.length ? `<table><tr><th>박스</th><th>담은 것</th><th>수량</th></tr>${numbered.map(b => { const x = M.boxInfo(job, b); return `<tr><td><b>${b.no || b.name}</b></td><td>${x.lines.map(l => esc(l.dsn + ' ' + l.color) + '×' + l.n).join(', ')}</td><td style="white-space:nowrap;text-align:right">${x.pcs} / ${comma(x.total)}</td></tr>`; }).join('')}</table>` : '';
     const changes = job.changes ? `<div class="warn">오더리스트가 바뀌었습니다<br>${job.changes.map(esc).join('<br>')} <button class="chip" data-a="seen">확인</button></div>` : '';
     return bar(`${M.CHANNEL[job.ch] || job.ch} · 드롭십`, `${job.order} · PO ${job.po}${job.collection ? ' · ' + job.collection : ''}`, true) +
-      `<main>${qtyBanner(job)}${muBanner(job)}${conflictBanner(job)}${changes}${startCard(job, rem)}<div class="tiles">${tiles}</div>${summary}<label class="pick"><input type="checkbox" id="all" ${takeAll ? 'checked' : ''}> 누르면 남은 롤 전부 담기</label>${grid}${contents}${table}${checkBox(chk)}` +
+      `<main>${qtyBanner(job)}${muBanner(job)}${changes}${startCard(job, rem)}<div class="tiles">${tiles}</div>${summary}<label class="pick"><input type="checkbox" id="all" ${takeAll ? 'checked' : ''}> 누르면 남은 롤 전부 담기</label>${grid}${contents}${table}${checkBox(chk)}` +
       (job.brand === 'ANDOVER' ? `<div class="row"><span class="lbl">COLLECTION</span><button class="chip" data-a="coll">${esc(job.collection || '입력하세요')}</button><span class="lbl">STYLE</span>${styleChip(job)}</div>` : '') +
       `${sendButton()}</main>`;
   }
@@ -2912,14 +2901,6 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     packAll: () => packAll(),
     install: () => { if (!installEvt) return; installEvt.prompt(); installEvt = null; render(); },
     saveCfg: () => { net.bad = false; cfg = {url: $('#url').value.trim(), code: $('#code').value.trim().toUpperCase()}; LS.set('dr_settings', cfg); actions.home(); refresh(); },
-    takeServer: (d, job) => confirmWarn('이 기기에서 한 내용을 버리고, 다른 기기의 내용을 불러올까요?', [['불러오기 (내 것은 지워짐)', async () => { if (await pull(job.id)) render(); }]]),
-    keepMine: (d, job) => confirmWarn('다른 기기에서 저장한 내용을 지우고, 이 기기의 내용으로 덮을까요?', [['내 것으로 덮기', () => { job.conflict = null; job.dirty = true; push(job, true); render(); }]]),
-    stuck: d => {
-      const g = allGroups().find(x => x.items.some(it => it.id === d.id));
-      if (!g) return;
-      open(g.key);
-      actions.enter({id: d.id});
-    },
     qtySeen: (d, job) => { job.changeSeen = data.made; save(job, true); render(); },
     recomposed: (d, job) => { delete job.recomposed; save(job, true); render(); },
     seen: (d, job) => { delete job.changes; save(job, true); render(); },
@@ -3110,7 +3091,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
   });
   let installEvt = null;                     // 크롬이 '설치할 수 있음' 을 알려 주면 설정에 설치 버튼을 둔다
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view.name === 'settings') render(); });
-  const flush = () => Object.values(jobs).filter(j => j.dirty && !j.conflict).forEach(j => push(j));
+  const flush = () => Object.values(jobs).filter(j => j.dirty).forEach(j => push(j));
   window.addEventListener('online', flush);
   // 앱을 닫거나 다른 앱으로 넘어가면 4초 기다리지 않고 바로 올린다 (태블릿에서 저장 직후 앱을 닫는 경우)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else { upWake(); autoUpdate(); } });
