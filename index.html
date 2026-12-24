@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-35b0e86b">
+<meta name="build" content="dr-e1dce0b3">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -148,6 +148,35 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
 <div id="modal"></div>
 <div id="toast" role="status"></div>
 <div id="busy" role="status"></div>
+<style>
+/* DR 작업지시서 */
+#ws{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;background:#fff;color:#111}
+#ws.rot{right:auto;bottom:auto;width:100vh;width:100dvh;height:100vw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg)}
+#ws button{font-family:inherit;font-weight:700;font-size:18px;min-height:48px;padding:0 16px;border-radius:10px;border:2px solid #14213d;background:#fff;color:#14213d;white-space:nowrap}
+#ws button.on{background:#14213d;color:#fff}
+.wsbar{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#14213d}.wstitle{flex:1;min-width:0;color:#fff}.wstitle b{display:block;font-size:20px}.wstitle small{display:block;font-size:13px}
+.wschips{display:flex;gap:8px;overflow-x:auto;padding:6px 12px 0;flex:none}.wschips:empty{display:none}
+.wsrev{margin:6px 12px 0;padding:8px 12px;background:#ffe500;border-radius:8px;font-size:16px;max-height:22%;overflow:auto;flex:none}.wsrev:empty{display:none}
+.wsact{display:flex;gap:8px;margin-top:6px}
+.wssum{display:flex;gap:24px;justify-content:flex-end;padding:4px 14px;font-weight:700;font-size:17px;flex:none}.wssum:empty{display:none}.wssum b{font-size:26px}.wssum .m{color:#c00000}
+.wsarea{flex:1;min-height:0;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain;border-top:1px solid #b8bec8}
+.wsmsg{padding:24px 16px;font-size:19px;line-height:1.5}
+.wsfoot{display:flex;gap:10px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:2px solid #ccc}.wsfoot[hidden]{display:none}#ws .wsfoot button{flex:1;font-size:20px}
+#ws table{border-collapse:separate;border-spacing:0;font-size:20px;font-variant-numeric:tabular-nums;width:auto;margin:0}
+#ws td,#ws th{border:0;border-right:1px solid #b8bec8;border-bottom:1px solid #b8bec8;padding:7px 10px;text-align:right;white-space:nowrap;background:#fff;min-width:74px}
+#ws th{background:#eceef2;text-align:center;font-size:17px;line-height:1.3}#ws th.b{background:#14213d;color:#fff;font-size:18px;border-right:3px solid #fff}
+#ws .e{border-left:3px solid #14213d}#ws thead{position:sticky;top:0;z-index:3}#ws thead tr:last-child th{border-bottom:3px solid #14213d}
+#ws .d,#ws .c{position:sticky;z-index:2;text-align:center;font-weight:700;box-sizing:border-box}
+#ws .d{left:0;width:96px;min-width:96px;max-width:96px;white-space:normal;overflow-wrap:anywhere}#ws .d small{display:block;font-size:13px;font-weight:400}
+#ws .c{left:96px;width:180px;min-width:180px;max-width:180px;white-space:normal;overflow-wrap:anywhere;border-right:3px solid #14213d}
+#ws thead .d,#ws thead .c{z-index:4}#ws tr.end td{border-bottom:3px solid #14213d}
+#ws td.s{background:#f1f3f6;font-weight:700}#ws td.m,#ws th.m{color:#c00000}
+#ws tr.pick td{background:#cfe3ff}
+#ws td.chg{background:#ffe500;color:#111;font-weight:700}#ws td.chg small{display:block;font-size:14px;font-weight:400;text-decoration:line-through}
+#ws tr.all td{position:sticky;bottom:0;z-index:2;background:#14213d;color:#fff;font-weight:700;font-size:21px}#ws tr.all td.lab{left:0;z-index:3;text-align:center}#ws tr.all td.m{color:#ffb3b3}
+#ws th.tt,#ws td.tt{width:112px;min-width:112px;max-width:112px;box-sizing:border-box}
+@media(min-width:700px){#ws .tt{position:sticky;right:0;z-index:2}#ws .tt.ty{right:112px}#ws thead th.tt{z-index:4}#ws tr.all td.tt{z-index:3}}
+</style>
 <script>
 // DR 작업장 카톤번호 자동 부여.
 // 규칙은 라일리·앤도버 SR 폴더의 과거 패킹리스트에서 뽑았다 (learn_sr.py, 번호부여_규칙.md).
@@ -1566,6 +1595,243 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
 })(this);
 </script>
 <script>
+// DR 작업지시서 수량표: 본사가 올린 data.sheets 를 그린다. 앞부분은 규칙(node 시험), 뒤는 화면.
+(function (root) {
+  'use strict';
+  const METER = /\d+\s*(?:M(?![A-Za-z])|미터)/;
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const num = v => v ? Number(v).toLocaleString('en-US') : '';
+  const base = o => { const m = /^(DC[A-Z])D-(\d+)$/.exec(String(o).trim()); return m ? m[1] + '-' + (+m[2] - 1) : String(o).trim(); };
+
+  // 이 오더 묶음(화면의 구좌)에 해당하는 작업지시서 시트 이름들
+  function ordersFor(sheets, orders) {
+    const mine = new Set(orders.map(base));
+    return Object.keys(sheets || {}).filter(k => mine.has(base(k))).sort();
+  }
+  // 칸 하나의 이름표 -> 수량. 열 순서가 바뀌어도 같은 칸을 찾는다
+  const keyOf = (col, row) => [col[0], col[1], col[2], row[0], row[1], row[2]].join('|');
+  function cells(t) {
+    const out = {};
+    (t && t.rows || []).forEach(r => t.cols.forEach((c, i) => { if (r[3][i]) out[keyOf(c, r)] = (out[keyOf(c, r)] || 0) + r[3][i]; }));
+    return out;
+  }
+  // 확인한 값(seen)과 지금 표의 차이 [{key, old, now}]
+  function diff(seen, t) {
+    if (!seen || !t || !t.rows) return [];
+    const now = cells(t);
+    return Array.from(new Set(Object.keys(seen).concat(Object.keys(now))))
+      .filter(k => (seen[k] || 0) !== (now[k] || 0)).map(k => ({key: k, old: seen[k] || 0, now: now[k] || 0}));
+  }
+  // 처음 받은 표는 그대로 '확인한 값'이 된다. 새로 넣었으면 true
+  function learn(seen, sheets) {
+    let added = false;
+    Object.keys(sheets || {}).forEach(k => { if (!seen[k] && sheets[k].rows) { seen[k] = cells(sheets[k]); added = true; } });
+    return added;
+  }
+
+  const mainName = t => String(t.b || '').trim().split(/\s+/)[0] || '';
+  const isMain = (t, buyer) => /젤리롤|^KIT$/i.test(buyer) || (mainName(t) && buyer.toLowerCase().indexOf(mainName(t).toLowerCase()) >= 0);
+  const names = t => Array.from(new Set(t.cols.map(c => c[0])));
+
+  // view: 'all' | 'main' | 'drop' | 거래처 이름
+  function pick(t, view) {
+    return t.cols.map((c, i) => i).filter(i => view === 'all' || (view === 'main' && isMain(t, t.cols[i][0])) ||
+      (view === 'drop' && !isMain(t, t.cols[i][0])) || view === t.cols[i][0]);
+  }
+  function totals(t, idx, rows) {
+    let y = 0, m = 0;
+    rows.forEach(r => idx.forEach(i => { if (METER.test(t.cols[i][2])) m += r[3][i]; else y += r[3][i]; }));
+    return {y, m};
+  }
+  const kindHtml = k => esc(k).replace(/야드/g, 'Y').replace(/\s*(케이스팩|\(|키트)/g, '<br>$1').replace(/(<br>)+/g, '<br>').replace(/^<br>/, '');
+
+  function table(t, view, changes) {
+    const idx = pick(t, view), meter = t.cols.map(c => METER.test(c[2]));
+    const rows = t.rows.filter(r => idx.some(i => r[3][i]));
+    const groups = names(t).map(b => [b, idx.filter(i => t.cols[i][0] === b)]).filter(g => g[1].length);
+    const edge = new Set(groups.map(g => g[1][0]));
+    const order = [].concat.apply([], groups.map(g => g[1]));
+    const anyM = order.some(i => meter[i]), anyY = order.some(i => !meter[i]);
+    const tot = [];
+    if (anyY) tot.push({m: false, label: 'Y TOTAL'});
+    if (anyM) tot.push({m: true, label: 'M TOTAL'});
+    const ttCls = x => 'tt' + (x.m ? ' m' : anyM ? ' ty' : '');
+    const old = {};
+    (changes || []).forEach(c => { old[c.key] = c.old; });
+    let h = '<table><thead><tr><th class="d" rowspan="3">DSN</th><th class="c" rowspan="3">COLOR</th>' +
+      groups.map(g => `<th class="b" colspan="${g[1].length}">${esc(g[0])}</th>`).join('') +
+      tot.map(x => `<th class="e ${ttCls(x)}" rowspan="3">${x.label}</th>`).join('') + '</tr><tr>';
+    groups.forEach(g => {
+      let n = 0;
+      g[1].forEach((i, k) => {
+        n++;
+        const nx = g[1][k + 1];
+        if (nx === undefined || t.cols[nx][1] !== t.cols[i][1]) {
+          const po = t.cols[i][1];
+          h += `<th class="e" colspan="${n}">${po && po !== g[0] ? 'PO ' + esc(po) : ''}</th>`;
+          n = 0;
+        }
+      });
+    });
+    h += '</tr><tr>' + order.map(i => `<th class="${meter[i] ? 'm' : ''} ${edge.has(i) ? 'e' : ''}">${kindHtml(t.cols[i][2])}</th>`).join('') + '</tr></thead><tbody>';
+    const dsnKey = r => r[0] + '|' + r[1];
+    rows.forEach((r, n) => {
+      const first = !n || dsnKey(rows[n - 1]) !== dsnKey(r);
+      let span = 1;
+      if (first) while (rows[n + span] && dsnKey(rows[n + span]) === dsnKey(r)) span++;
+      const last = !rows[n + 1] || dsnKey(rows[n + 1]) !== dsnKey(r);
+      h += `<tr class="${last ? 'end' : ''}">` + (first ? `<td class="d" rowspan="${span}">${esc(r[1])}${r[0] ? `<small>${esc(r[0])}</small>` : ''}</td>` : '') +
+        `<td class="c">${esc(r[2])}</td>` + order.map(i => {
+          const k = keyOf(t.cols[i], r), changed = k in old;
+          return `<td class="${meter[i] ? 'm' : ''} ${edge.has(i) ? 'e' : ''} ${changed ? 'chg' : ''}">${changed ? (num(r[3][i]) || '0') + `<small>${num(old[k]) || '0'}</small>` : num(r[3][i])}</td>`;
+        }).join('');
+      const s = totals(t, order, [r]);
+      h += tot.map(x => `<td class="e s ${ttCls(x)}">${num(x.m ? s.m : s.y)}</td>`).join('') + '</tr>';
+    });
+    const s = totals(t, order, rows);
+    h += '<tr class="all"><td class="lab" colspan="2">TOTAL</td>' + order.map(i => `<td class="${meter[i] ? 'm' : ''} ${edge.has(i) ? 'e' : ''}">${num(rows.reduce((a, r) => a + r[3][i], 0))}</td>`).join('') +
+      tot.map(x => `<td class="e ${ttCls(x)}">${num(x.m ? s.m : s.y)}</td>`).join('') + '</tr></tbody></table>';
+    return h;
+  }
+
+  // 표에서 없어진 칸은 디자인·컬러별로 한 줄 (칸마다 적으면 화면을 다 덮는다)
+  function goneByColor(gone) {
+    const out = new Map();
+    gone.forEach(c => { const p = c.key.split('|'), k = p[4] + ' ' + p[5]; out.set(k, (out.get(k) || 0) + 1); });
+    return Array.from(out);
+  }
+
+  const Sheet = {goneByColor, ordersFor, cells, diff, learn, pick, totals, table, keyOf};
+  if (typeof module !== 'undefined' && module.exports) { module.exports = Sheet; return; }
+  root.Sheet = Sheet;
+
+  // ---------------------------------------------------------------- 화면
+  let S = null;            // 열려 있을 때: {list, order, view, z, get, ack, made}
+  const $ = s => document.querySelector('#ws ' + s);
+  Sheet.isOpen = () => !!S;
+  Sheet.open = o => {      // o: {orders(), get(order) -> 표, changes(order), ack(order), made(), back(), onClose()}
+    const list = o.orders();
+    if (!list.length) return;
+    S = Object.assign({order: list[0], view: 'all', z: window.innerWidth < 500 ? 0.7 : 1}, o);
+    const d = document.createElement('div');
+    d.id = 'ws';
+    d.setAttribute('role', 'dialog');
+    d.setAttribute('aria-label', 'DR 작업지시서');
+    d.innerHTML = '<div class="wsbar"><div class="wstitle"><b></b><small></small></div><button data-w="rot">⟳ 회전</button><button data-w="close">닫기</button></div>' +
+      '<div class="wschips wsorders"></div><div class="wschips wsviews"></div><div class="wsrev"></div><div class="wssum"></div><div class="wsarea"></div>' +
+      '<div class="wsfoot"><button data-w="out">－ 작게</button><button data-w="fit">한눈에</button><button data-w="in">＋ 크게</button></div>';
+    document.body.appendChild(d);
+    document.body.classList.add('lock');
+    wire(d);
+    draw(true);
+  };
+  Sheet.close = () => {
+    if (!S) return;
+    const done = S.onClose;
+    S = null;
+    const d = document.getElementById('ws');
+    if (d) d.remove();
+    document.body.classList.remove('lock');
+    if (done) done();
+  };
+  Sheet.redraw = () => { if (S) draw(false); };
+
+  const chip = (on, data, text) => `<button class="${on ? 'on' : ''}" ${data}>${esc(text)}</button>`;
+  function draw(reset) {
+    const list = S.orders();
+    if (!list.length) return Sheet.close();
+    if (list.indexOf(S.order) < 0) S.order = list[0];
+    const t = S.get(S.order), area = $('.wsarea'), at = [area.scrollLeft, area.scrollTop];
+    $('.wstitle b').textContent = S.order + ' 작업지시서';
+    $('.wstitle small').textContent = (t.b ? t.b + ' · ' : '') + '본사 자료 ' + S.made();
+    $('.wsorders').innerHTML = list.length > 1 ? list.map(o => chip(o === S.order, `data-o="${esc(o)}"`, o)).join('') : '';
+    if (!t.rows) {
+      $('.wsviews').innerHTML = $('.wsrev').innerHTML = $('.wssum').innerHTML = '';
+      $('.wsfoot').hidden = true;
+      area.innerHTML = `<div class="wsmsg"><b>이 작업지시서는 화면에 보여드릴 수 없습니다</b><p>${esc(t.err || '')}</p><p>숫자가 틀리게 보일 수 있어 표를 숨겼습니다. 본사에 원본을 확인해 주세요.</p></div>`;
+      return;
+    }
+    $('.wsfoot').hidden = false;
+    const all = names(t), drops = all.filter(b => !isMain(t, b));
+    const views = !drops.length ? [] :
+      [['all', '전체']].concat(all.length > drops.length ? [['main', mainName(t).toUpperCase() || '본 거래처']] : [],
+        drops.length > 1 ? [['drop', '드롭십 전체']] : [], drops.map(b => [b, b]));
+    if (!views.some(v => v[0] === S.view)) S.view = 'all';
+    $('.wsviews').innerHTML = views.map(v => chip(v[0] === S.view, `data-v="${esc(v[0])}"`, v[1])).join('');
+    const changes = S.changes(S.order), now = cells(t);
+    const gone = changes.filter(c => !(c.key in now));
+    $('.wsrev').innerHTML = changes.length ? `<b>★ 본사 수정 ${changes.length}칸</b> 노란 칸 (줄 그은 숫자가 이전)` +
+      goneByColor(gone).map(g => `<div>빠짐: ${esc(g[0])} — ${g[1]}칸</div>`).join('') +
+      '<div class="wsact"><button data-w="next">수정된 곳 보기</button><button data-w="ack">확인했어요</button></div>' : '';
+    area.innerHTML = table(t, S.view, changes);
+    const idx = pick(t, S.view), sum = totals(t, idx, t.rows);
+    $('.wssum').innerHTML = (idx.some(i => !METER.test(t.cols[i][2])) ? `<span>Y TOTAL <b>${num(sum.y)}</b></span>` : '') +
+      (idx.some(i => METER.test(t.cols[i][2])) ? `<span class="m">M TOTAL <b>${num(sum.m)}</b></span>` : '');
+    zoom(S.z);
+    area.scrollLeft = reset ? 0 : at[0];
+    area.scrollTop = reset ? 0 : at[1];
+  }
+  function zoom(n, x, y) {
+    const area = $('.wsarea'), t = area.querySelector('table');
+    if (!t) return;
+    const o = +t.style.zoom || 1;
+    n = Math.min(2, Math.max(0.35, n));
+    const cx = (area.scrollLeft + (x || 0)) / o, cy = (area.scrollTop + (y || 0)) / o;
+    t.style.zoom = n;
+    S.z = n;
+    area.scrollLeft = cx * n - (x || 0);
+    area.scrollTop = cy * n - (y || 0);
+  }
+  function fit() {
+    const area = $('.wsarea'), t = area.querySelector('table');
+    if (!t) return;
+    zoom(1);
+    zoom(Math.min(1, area.clientWidth / t.offsetWidth));
+    area.scrollLeft = 0;
+  }
+  function wire(d) {
+    const area = d.querySelector('.wsarea');
+    // 화면 좌표 -> 표 영역 안의 좌표 (회전했을 때는 축이 바뀐다)
+    const local = (px, py) => { const r = area.getBoundingClientRect(); return d.classList.contains('rot') ? [py - r.top, r.right - px] : [px - r.left, py - r.top]; };
+    const two = e => { const a = e.touches[0], b = e.touches[1]; return {d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), c: local((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2)}; };
+    let start = null;
+    area.addEventListener('touchstart', e => { if (e.touches.length === 2) { start = two(e); start.z = S.z; e.preventDefault(); } }, {passive: false});
+    area.addEventListener('touchmove', e => {
+      if (!start || e.touches.length !== 2) return;
+      e.preventDefault();
+      const n = two(e);
+      zoom(start.z * n.d / start.d, n.c[0], n.c[1]);
+    }, {passive: false});
+    area.addEventListener('touchend', e => { if (e.touches.length < 2) start = null; });
+    area.addEventListener('dblclick', e => { if (S.z < 0.99) { const p = local(e.clientX, e.clientY); zoom(1, p[0], p[1]); } else fit(); });
+    d.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) {                                         // 줄을 누르면 표시해 둔다 (넓은 표에서 같은 줄을 따라가게)
+        const tr = e.target.closest('tbody tr:not(.all)');
+        if (tr) { const on = !tr.classList.contains('pick'); d.querySelectorAll('tr.pick').forEach(x => x.classList.remove('pick')); tr.classList.toggle('pick', on); }
+        return;
+      }
+      if (b.dataset.o) { S.order = b.dataset.o; S.view = 'all'; return draw(true); }
+      if (b.dataset.v) { S.view = b.dataset.v; return draw(true); }
+      const w = b.dataset.w;
+      if (w === 'close') return S.back();
+      if (w === 'rot') { d.classList.toggle('rot'); return fit(); }
+      if (w === 'in') return zoom(S.z * 1.2);
+      if (w === 'out') return zoom(S.z / 1.2);
+      if (w === 'fit') return fit();
+      if (w === 'ack') { S.ack(S.order); return draw(false); }
+      if (w === 'next') {
+        if (S.view !== 'all') { S.view = 'all'; draw(false); }
+        const all = Array.from(d.querySelectorAll('td.chg'));
+        if (!all.length) return;
+        S.at = ((S.at == null ? -1 : S.at) + 1) % all.length;
+        all[S.at].scrollIntoView({block: 'center', inline: 'center'});
+      }
+    });
+  }
+})(this);
+</script>
+<script>
 // DR 공장 화면. 상태는 이 기기에 저장하고, 주소·받기 코드가 있으면 구글 시트에도 올린다.
 (function () {
   'use strict';
@@ -1606,6 +1872,9 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       };
     });
   }
+  // 작업지시서에서 작업자가 확인한 값 {오더: {칸: 수량}}. 본사가 고치면 다른 칸이 노랗게 보인다
+  let wsSeen = {};
+  const saveSeen = () => db('readwrite', wsSeen, 'wsSeen').catch(() => toast('이 기기에 저장하지 못했습니다'));
   function useData(d) {
     if (!d || !Array.isArray(d.orders) || !d.fonts) throw new Error('DR 자료 파일이 아닙니다');
     data = d;
@@ -1615,6 +1884,25 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     pastGroups = M.orderGroups(items.filter(it => it.past));
     pastGroups.forEach(g => { g.key = 'past|' + g.key; g.past = true; });
     items.forEach(reconcile);
+    if (!window.DR_PREVIEW && Sheet.learn(wsSeen, d.sheets)) saveSeen();
+    Sheet.redraw();
+  }
+  const sheetOrders = g => Sheet.ordersFor(data && data.sheets, g.orders);
+  const sheetChanges = o => Sheet.diff(wsSeen[o], data.sheets[o]);
+  function sheetButton(g) {
+    const list = sheetOrders(g);
+    if (!list.length) return '';
+    const n = list.reduce((a, o) => a + sheetChanges(o).length, 0);
+    return `<button class="btn g wide" data-a="sheet">DR 작업지시서 보기${n ? ` <span class="chg">본사 수정 ${n}칸</span>` : ''}</button>`;
+  }
+  function openSheet() {
+    const key = view.key;
+    const orders = () => { const g = allGroups().find(x => x.key === key); return g ? sheetOrders(g) : []; };
+    if (!orders().length) return;
+    history.pushState({}, '');
+    Sheet.open({orders, get: o => data.sheets[o], made: () => data.made, changes: sheetChanges,
+      ack: o => { wsSeen[o] = Sheet.cells(data.sheets[o]); saveSeen(); }, back: () => history.back(), onClose: render});
+    refresh(true);                       // 여는 김에 본사가 고친 것이 있는지 확인
   }
   // 본사에 보낸 뒤 바뀐 작업은 '다시 보내야 함'(resend = 마지막으로 보낸 때). 다시 보내면 지운다
   const unsend = job => { if (job.sent) { job.resend = job.sent; delete job.sent; } };
@@ -2004,7 +2292,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     location.reload();
   }
   // 담는 화면·창·글 입력 중에는 건드리지 않는다 (목록으로 나오면 그때 한다)
-  const busy = () => uploading || updating || !!$('#modal').className || (view.name !== 'home' && view.name !== 'order') ||
+  const busy = () => uploading || updating || !!$('#modal').className || Sheet.isOpen() || (view.name !== 'home' && view.name !== 'order') ||
     /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
   // 앱을 열거나 다시 볼 때 [업데이트] 를 누르지 않아도 새 버전과 새 자료를 받는다 (1분에 한 번까지, 조용히)
   async function autoUpdate(versionOnly) {
@@ -2373,7 +2661,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     const next = g.items.find(it => status(it) !== END);
     return bar(g.orders.join(' · '), `${M.BRAND[g.brand]} · 이 오더의 작업 ${g.items.length}건`, true) +
       `<main>${pastBanner(g)}${resendBanner(g)}<div class="card"><div class="row between">${shipLine(g)}</div><div class="row prow">${progress(done, g.items.length)}<span class="lbl">${done}/${g.items.length} 완료</span></div>${cartonLine(g)}` +
-      (next ? `<button class="btn wide" data-a="enter" data-id="${esc(next.id)}">${done || g.items.some(it => status(it) !== WAIT) ? '이어서 작업' : '작업 시작'} · ${esc(itemName(next))}</button>` : '') + `<button class="btn g wide" data-a="packAll">패킹리스트 보기 · 인쇄</button></div>${sections}<h2 class="sec">오더 수량</h2>${totalsTable(g)}` +
+      (next ? `<button class="btn wide" data-a="enter" data-id="${esc(next.id)}">${done || g.items.some(it => status(it) !== WAIT) ? '이어서 작업' : '작업 시작'} · ${esc(itemName(next))}</button>` : '') + `<button class="btn g wide" data-a="packAll">패킹리스트 보기 · 인쇄</button>${sheetButton(g)}</div>${sections}<h2 class="sec">오더 수량</h2>${totalsTable(g)}` +
       '</main><div class="foot order">' + (g.past || done === g.items.length ? '' : '<button class="btn k" data-a="finish">패킹리스트 완료</button>') +
       '<button class="btn" data-a="sendAll">본사발송</button></div>';
   }
@@ -2912,6 +3200,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       const url = location.href.split(/[?#]/)[0];
       (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('주소를 복사했습니다. 크롬 주소창에 붙여 넣으세요', 'ok'), () => ask('이 주소를 크롬에 넣으세요', url, () => {}));
     },
+    sheet: () => openSheet(),
     settings: () => { view = {name: 'settings'}; history.pushState({}, ''); render(); },
     refresh: () => refresh(),
     flush: () => { net.bad = false; const n = pendingJobs().length; flush(); toast(n ? '올리는 중입니다' : '올릴 것이 없습니다', 'info'); },
@@ -3143,7 +3432,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       actions.home();
     } catch (err) { toast('불러오지 못했습니다: ' + err.message); }
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !upov && $('#modal').className && modalDo) modalDo('x'); });   // Esc = 창의 [닫기·취소·뒤로]
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !upov && $('#modal').className && modalDo) modalDo('x'); else if (e.key === 'Escape' && Sheet.isOpen()) history.back(); });   // Esc = 창의 [닫기·취소·뒤로]
   window.addEventListener('popstate', () => {
     setTimeout(autoUpdate, 300);                      // 담는 동안 미뤄 둔 업데이트 (화면이 바뀐 뒤에 판단)
     if (upov) {                                       // 올리는 동안 뒤로 가기는 막고, 끝난 안내만 닫는다
@@ -3152,6 +3441,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       return upClose();
     }
     if ($('#modal').className) { close(); history.pushState({}, ''); return; }
+    if (Sheet.isOpen()) return Sheet.close();
     if (view.name === 'cp' || view.name === 'dr') { view = {name: 'order', key: view.key}; return render(); }
     home();
   });
@@ -3160,15 +3450,16 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
   const flush = () => Object.values(jobs).filter(j => j.dirty).forEach(j => push(j));
   window.addEventListener('online', flush);
   // 앱을 닫거나 다른 앱으로 넘어가면 4초 기다리지 않고 바로 올린다 (태블릿에서 저장 직후 앱을 닫는 경우)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else { upWake(); autoUpdate(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else { upWake(); if (Sheet.isOpen()) refresh(true); else autoUpdate(); } });
   window.addEventListener('pageshow', e => { if (e.persisted) autoUpdate(); });
-  setInterval(autoUpdate, 600000);
+  setInterval(() => Sheet.isOpen() ? refresh(true) : autoUpdate(), 600000);
   window.addEventListener('beforeunload', e => { if (uploading) { e.preventDefault(); e.returnValue = ''; } });
 
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';   // 뒤로 갈 때 화면 위치는 앱이 정한다
   (async function start() {
     if (window.DR_PREVIEW) return previewPage(window.DR_PREVIEW);
     try { await loadJobs(); } catch (e) { console.warn(e); }
+    try { wsSeen = await db('readonly', undefined, 'wsSeen') || {}; } catch (e) { console.warn(e); }
     try { const d = await db('readonly'); if (d) useData(d); } catch (e) { console.warn(e); }
     render();
     const demo = new URLSearchParams(location.search).get('data');          // 개발 확인용: 같은 서버의 자료 파일
