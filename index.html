@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-50bc3585">
+<meta name="build" content="dr-ba4505e4">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -47,10 +47,14 @@ h2.sec,h4{margin:14px 0 6px;font-size:15px}
 .totals tr.size td{color:#556;font-size:var(--small)}.totals tr.size td:first-child{padding-left:20px}
 .totals tr.main td{font-weight:700}.totals tr.sum td{border-bottom:0;font-weight:700;background:#f3f5f9;color:#14213d}
 .datesum{font-size:var(--small);color:#445;margin:-2px 0 6px}.datesum b{color:#14213d}
-.batches{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:32vh;overflow:auto;margin-bottom:8px}
-.batches button{min-height:48px;border:2px solid #9aa3b5;border-radius:10px;background:#fff;font:inherit;font-weight:700;color:#14213d}
-.batches .sent{background:#e3e6ee;color:#4a5268}.batches [aria-pressed=true]{border-color:#c2410c;box-shadow:0 0 0 2px #c2410c}
-#go small{display:block;font-weight:400}
+.prog{font-size:18px;margin-bottom:8px}.prog b{font-size:28px;color:var(--navy)}.prog progress{display:block;width:100%;height:12px;accent-color:#1b7f45}
+.batches{position:relative;max-height:38vh;overflow:auto;padding:3px}
+.batches button{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin-bottom:6px;padding:6px 10px;border:2px solid #c3c8d4;border-radius:10px;background:#fff;font:inherit;color:var(--navy);text-align:left}
+.batches i{flex:none;width:32px;height:32px;line-height:32px;border-radius:50%;background:#eef1f7;text-align:center;font-style:normal;font-weight:700}
+.batches span{flex:1}.batches b{display:block;font-size:20px}.batches small{font-size:var(--small);color:#4a5268}.batches em{font-style:normal;font-size:var(--small);color:#4a5268}
+.batches .sent{background:#f0f2f6}.batches .sent i{background:#1b7f45;color:#fff}.batches .sent em{color:#14633a;font-weight:700}
+.batches [aria-pressed=true]{border:3px solid var(--accent);background:#fff7f3}.batches [aria-pressed=true] em{color:var(--accent);font-weight:700}
+#go{min-height:72px;font-size:20px}#go small{display:block;font-weight:400;font-size:var(--small)}.hint{text-align:center;margin-top:8px}#modal .box [hidden]{display:none}
 #printArea{display:none}
 @media print{body{padding:0;background:#fff}body>*:not(#printArea){display:none!important}#printArea{display:block}
 #printArea img{display:block;object-fit:contain;break-after:page;page-break-after:always}#printArea img:last-child{break-after:auto;page-break-after:auto}}
@@ -1946,9 +1950,16 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
   }
   // 연결 상태: bad = 받기 코드가 틀림(고칠 때까지 자동 요청을 멈춘다), lastOk = 마지막으로 자료를 확인한 때, seen = 본사 자동 올리기가 마지막으로 돈 때
   const net = {bad: false, lastOk: LS.get('dr_lastok', 0), seen: LS.get('dr_hqseen', '')};
+  // 약한 와이파이에서 답이 영영 안 오면 화면이 계속 막히므로 시간을 정해 끊는다 (초). 서류·자료는 커서 길게
+  const LIMIT = {getjobs: 15, getjob: 15, savedoc: 180, getdata: 120};
   const api = async body => {
-    const res = await fetch(cfg.url, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({code: cfg.code, ...body})});
-    const r = await res.json();
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), (LIMIT[body.action] || 60) * 1000);
+    let r;
+    try {
+      const res = await fetch(cfg.url, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({code: cfg.code, ...body}), signal: stop.signal});
+      r = await res.json();
+    } catch (e) { throw stop.signal.aborted ? new Error('서버가 답하지 않습니다. 인터넷을 확인하세요') : e; }
+    finally { clearTimeout(timer); }
     if (r.ok) net.bad = false;
     else if (/받기 코드/.test(r.error || '')) net.bad = true;
     return r;
@@ -2185,7 +2196,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
   async function pullGroup(g) {
     const need = g.items.filter(x => server[x.id] && (!jobs[x.id] || (server[x.id].rev > (jobs[x.id].rev || 0) && !jobs[x.id].dirty)));
     if (need.length) toast('작업 내용을 받는 중…', 'info');
-    for (const x of need) await pull(x.id);
+    for (const x of need) if (!await pull(x.id)) return;      // 하나가 안 되면 나머지도 기다리지 않는다
   }
   // 오더 화면의 [패킹리스트 보기·인쇄]: A4 프린터가 있는 공장 PC 에서 같은 앱을 열어 바로 뽑는다
   const packAll = other => waitFor('패킹리스트 만드는 중…', () => packAllNow(other));
@@ -2385,22 +2396,32 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     const per = lab.copies, size = BATCH / per, parts = [];
     for (let i = 0; i < nos.length; i += size) {
       const some = nos.slice(i, i + size);
-      parts.push({name: some.length > 1 ? `${some[0]}~${some[some.length - 1]}` : `${some[0]}`, pages: pages.slice(i * per, (i + some.length) * per)});
+      parts.push({name: some.length > 1 ? `${some[0]}~${some[some.length - 1]}` : `${some[0]}`, n: some.length, pages: pages.slice(i * per, (i + some.length) * per)});
     }
     let key = 5381;                               // 내용이 바뀌면 '보냄' 표시를 새로 시작한다
     for (const ch of JSON.stringify([nos, pages.map(p => p.ops)])) key = (key * 33 ^ ch.charCodeAt(0)) >>> 0;
     // 인쇄 앱에 다녀오다 화면이 새로 떠도 어디까지 보냈는지 남는다
     const done = new Set(LS.get('dr_batch', {})[key] || []);
-    let at = Math.max(0, parts.findIndex((b, k) => !done.has(k)));
+    const next = after => { const k = parts.findIndex((b, i) => i > after && !done.has(i)); return k >= 0 ? k : parts.findIndex((b, i) => !done.has(i)); };
+    let at = next(-1);                            // 고른 묶음. -1 = 모두 보냈고 고른 것 없음
+    // 작업자가 한눈에 볼 것: 얼마나 나갔나(막대) · 순서(세로 줄) · 지금 누를 것(큰 단추 하나)
     const paint = () => {
-      $('#modal .batches').innerHTML = parts.map((b, k) => `<button data-m="b${k}" class="${done.has(k) ? 'sent' : ''}" aria-pressed="${k === at}">${done.has(k) ? '✓ ' : ''}${esc(b.name)}</button>`).join('');
-      $('#go').innerHTML = done.size === parts.length ? `모두 보냈습니다<small>다시 뽑기: 카톤 ${esc(parts[at].name)}</small>`
-        : `${at + 1}/${parts.length} 인쇄<small>카톤 ${esc(parts[at].name)} · ${parts[at].pages.length}장</small>`;
+      const sent = [...done].reduce((s, k) => s + parts[k].pages.length, 0), box = $('#modal .batches'), go = $('#go');
+      $('#modal .prog').innerHTML = `<b>${sent}</b> / ${pages.length}장 보냄<progress max="${pages.length}" value="${sent}"></progress>`;
+      box.innerHTML = parts.map((b, k) => `<button data-m="b${k}" class="${done.has(k) ? 'sent' : ''}" aria-pressed="${k === at}"><i>${done.has(k) ? '✓' : k + 1}</i>` +
+        `<span><b>${esc(b.name)}</b><small>${b.n}카톤 · 라벨 ${b.pages.length}장</small></span><em>${done.has(k) ? '보냄' : k === at ? '지금' : '대기'}</em></button>`).join('');
+      const row = box.children[at];
+      if (row) box.scrollTop = row.offsetTop - box.clientHeight / 2 + row.clientHeight / 2;
+      go.className = 'btn wide' + (at < 0 ? ' go' : '');
+      go.innerHTML = at < 0 ? '모두 보냈습니다 · 닫기<small>다시 뽑으려면 위의 묶음을 누르세요</small>'
+        : `${done.has(at) ? '다시 인쇄' : done.size ? '다음 묶음 인쇄' : '첫 묶음 인쇄'} (${at + 1}/${parts.length})<small>${esc(parts[at].name)} · 라벨 ${parts[at].pages.length}장</small>`;
+      $('#modal [data-m=x]').hidden = $('#modal .hint').hidden = at < 0;
+      $('#modal [data-m=x]').textContent = done.size && done.size < parts.length ? '닫기 (나중에 이어서)' : '닫기';
     };
-    modal(`<h3>라벨 ${pages.length}장 · ${size}카톤씩 인쇄</h3><p class="lbl">앞 묶음이 다 나온 뒤 다음을 누르세요. 다시 뽑으려면 그 번호를 누르세요.</p>` +
-      '<div class="batches"></div><button class="btn wide" data-m="go" id="go"></button><button class="btn off wide" data-m="x">닫기</button>', m => {
+    modal(`<h3>라벨 ${size}카톤씩 나눠 인쇄</h3><div class="prog" aria-live="polite"></div><div class="batches"></div>` +
+      '<button class="btn wide" data-m="go" id="go"></button><p class="lbl hint">프린터에서 라벨이 다 나온 것을 보고 다음을 누르세요.</p><button class="btn off wide" data-m="x"></button>', m => {
       if (m[0] === 'b') { at = +m.slice(1); return paint(); }
-      if (m !== 'go') return close();
+      if (m !== 'go' || at < 0) return close();
       const i = at, go = $('#go');
       go.disabled = true;                         // 준비 중에 또 누르면 두 묶음이 섞인다
       printLabels(parts[i].pages, lab, () => go.isConnected).then(sent => {
@@ -2410,8 +2431,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
         const all = LS.get('dr_batch', {});
         delete all[key]; all[key] = [...done];
         LS.set('dr_batch', Object.fromEntries(Object.entries(all).slice(-30)));
-        const next = parts.findIndex((b, k) => k > i && !done.has(k));
-        if (next >= 0) at = next;
+        at = next(i);
         paint();
       }).catch(e => { go.disabled = false; printFail(e); });
     });
@@ -3191,12 +3211,20 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       }
       const day = M.shipInfo(data, g).date || new Date().toISOString().slice(0, 10);
       const place = {year: day.slice(0, 4), month: day.slice(5, 7), folder: `${day} 출고 ${M.BRAND[g.brand]} ${g.orders.join(' ')}`.slice(0, 120), revised, reason};
+      // 올리는 동안 화면을 접고 고쳤는지 본다: 보낸 서류에 든 내용만 견준다
+      const inside = job => JSON.stringify([M.packRows(job), job.groups, job.collection, job.style]);
+      const was = new Map(pick.map(({job}) => [job.id, inside(job)]));
       sendBox(files, place, `작업 ${pick.length}건${skipped ? ` · 빠진 작업 ${skipped}건` : ''}`, () => {
         const at = new Date().toISOString();
-        pick.forEach(({job}) => { job.sent = at; delete job.resend; delete job.recomposed; if (markDone) job.state = 'done'; });
-        pick.forEach(({job}) => { save(job, true); clearTimeout(pushTimers[job.id]); push(job); });
+        const now = pick.map(({job}) => jobs[job.id] || job), late = now.filter(job => inside(job) !== was.get(job.id));
+        now.forEach(job => {
+          if (late.includes(job)) { delete job.sent; job.resend = at; return; }     // 간 것은 고치기 전 내용이다
+          job.sent = at; delete job.resend; delete job.recomposed; if (markDone) job.state = 'done';
+        });
+        now.forEach(job => { save(job, true); clearTimeout(pushTimers[job.id]); push(job); });
         close(); render();
-        toast(`${pick.length}건 본사에 저장했습니다${markDone ? ' · ' + DONE : ''}`, 'ok');
+        if (late.length) toast(`올리는 동안 고친 작업 ${late.length}건은 다시 본사발송 하세요`);
+        else toast(`${pick.length}건 본사에 저장했습니다${markDone ? ' · ' + DONE : ''}`, 'ok');
       }, g.key);
     }
   }
