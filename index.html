@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-728d6fd4">
+<meta name="build" content="dr-48d4d80e">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -1155,6 +1155,42 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     return out;
   }
 
+  // ---------------------------------------------------------------- 뽑은 라벨과 지금 내용 견주기
+  // printed: {카톤번호: 뽑을 때 라벨 내용의 지문}. 예전 기록은 1 이라 번호만 본다. labeled: 모든 카톤의 라벨을 뽑은 적이 있다
+  function labelSig(c) {
+    const {gi, ...body} = c;
+    let h = 5381;
+    for (const ch of JSON.stringify(body)) h = (h * 33 ^ ch.charCodeAt(0)) >>> 0;
+    return h.toString(36);
+  }
+  // -> {reprint: 새로 뽑을 카톤번호, discard: 버릴 라벨의 카톤번호}. 라벨을 뽑은 적이 없으면 둘 다 빈 목록
+  function labelCheck(data, job) {
+    const printed = job.printed || {}, now = new Map(caseCartons(data, job).map(c => [c.ct, labelSig(c)]));
+    const good = n => printed[n] !== undefined && now.has(n) && (printed[n] === 1 || printed[n] === now.get(n));
+    const discard = Object.keys(printed).map(Number).filter(n => !good(n)).sort((a, b) => a - b);
+    return {discard, reprint: discard.length || job.labeled ? [...now.keys()].filter(n => !good(n)).sort((a, b) => a - b) : []};
+  }
+  function markPrinted(data, job, cartons) {
+    job.printed = job.printed || {};
+    cartons.forEach(c => { job.printed[c.ct] = labelSig(c); });
+    const now = caseCartons(data, job);
+    if (!now.every(c => job.printed[c.ct] === 1 || job.printed[c.ct] === labelSig(c))) return;
+    job.labeled = true;                                    // 다 뽑았으면 없어진 번호의 기록은 치운다
+    const have = new Set(now.map(c => c.ct));
+    Object.keys(job.printed).forEach(n => { if (!have.has(+n)) delete job.printed[n]; });
+  }
+  // 카톤 수를 바꾼다. 라벨을 뽑은 뒤면 뒤 묶음의 시작 번호를 그대로 둔다 (겹칠 때만 규칙대로 옮긴다)
+  function recount(job, change) {
+    const was = ranges(job), printed = job.printed || {}, some = Object.keys(printed).length > 0;
+    if (some && numbersOf(job).every(n => printed[n] !== undefined)) job.labeled = true;
+    change();
+    if (!some) return;
+    const kept = job.groups.map((g, i) => i && !g.fixed && was[i] && was[i].start ? {...g, fixed: was[i].start, kept: true} : g);
+    const nos = numbersOf({...job, groups: kept});
+    if (new Set(nos).size === nos.length) { job.groups = kept; return; }
+    job.groups.forEach(g => { if (g.kept) { g.fixed = 0; delete g.kept; } });
+  }
+
   function caseCpn(job) {
     const r = ranges(job), out = [];
     job.groups.forEach((g, gi) => {
@@ -1401,6 +1437,22 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     if (open) warnings.push(`마감 안 한 박스 ${open}개`);
     return {errors, warnings};
   }
+  // 필장으로 안 나뉘는 줄. 실제 SR DPL 처럼 가까운 롤 수로 뽑고 야드는 롤 길이의 합으로 적되, 오더와 얼마나 다른지 보여 준다.
+  // 마코워 미터 DR 은 원래 이렇게 나간다(known). 그 밖의 드롭십은 안 나뉘게 나간 적이 없어 PACKING 칸이 틀렸을 수 있다
+  function uneven(job) {
+    return (job.skus || []).filter(s => s.odd && !s.gone).map(s => {
+      const u = s.unit === 'MTS' ? 'M' : 'Y', real = s.rolls * s.len, gap = Math.round((real - s.qty) * 100) / 100;
+      return {key: s.key, known: job.ch === 'MAKOWER' && s.unit === 'MTS',
+        text: `${s.dsn} ${s.color}: 오더 ${s.qty}${u} → ${s.len}${u} × ${s.rolls}롤 = ${real}${u} (${gap > 0 ? '+' : ''}${gap}${u})`};
+    });
+  }
+  // 본사에 보내기 전에 꼭 확인할 것: 오더와 수량이 다른 것만 (번호 빈칸 같은 알림은 빼고)
+  function amiss(job) {
+    if (job.type === 'cp') return checkCase(job, []).warnings;
+    const left = [...remaining(job).values()], short = sum(left.filter(v => v > 0)), over = -sum(left.filter(v => v < 0));
+    return [short ? `안 담은 롤 ${short}개` : '', over ? `오더보다 더 담은 롤 ${over}개` : '']
+      .concat(uneven(job).filter(x => !x.known).map(x => `PACKING 칸 확인 ${x.text}`)).filter(Boolean);
+  }
   const closedBoxes = job => job.boxes.filter(b => b.no && Object.keys(b.items).length && b.closed).sort((a, b) => a.no - b.no);
 
   function dropCartons(data, job, boxes) {
@@ -1433,7 +1485,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
   }
 
   return {CHANNEL, BRAND, buyerLabel, items, shipTotals, styleOf, needsChrome, chromeUrl, orderGroups, shipInfo, kindOf, KINDS, muSpec, jobStyle, leftOut, lenClash, shipKey, numbersOf, locked, planNumbers, applyNumber, overlaps, changesFor, changeText, packingHead, boxCap, autoPack, setStart, overBoxes, collection, shortName, titles, dropLine, splitSkus, caseSizes, newCaseJob, skuList, options, reslice, ends, mix, size, changed, ranges, caseCartons,
-    caseCpn, checkCase, newDropJob, refreshDrop, packedMap, remaining, addBox, put, boxInfo, setNumber, nextNumber, checkDrop,
+    caseCpn, labelCheck, markPrinted, recount, uneven, amiss, checkCase, newDropJob, refreshDrop, packedMap, remaining, addBox, put, boxInfo, setNumber, nextNumber, checkDrop,
     closedBoxes, dropCartons, packRows, letter, design};
 });
 </script>
@@ -1919,7 +1971,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     let job = jobs[it.id];
     if (!job) return;
     if (job.type === 'cp' && (job.sets !== it.sets || job.po !== it.po)) {        // 카톤 수는 그대로, 경고로 알린다
-      job.groups.forEach(g => { if (g.count === job.sets) g.count = it.sets; });
+      M.recount(job, () => job.groups.forEach(g => { if (g.count === job.sets) g.count = it.sets; }));
       job.sets = it.sets; job.po = it.po; if (job.state === 'done') job.state = 'work'; unsend(job); saveLocal();
     }
     // 본사가 구성을 바꿨으면(PO 정리대로·새 바이어 문서·오더리스트) 손대지도 뽑지도 않은 작업은 새 구성으로
@@ -1932,6 +1984,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
         const next = {...fresh, start: job.start, autoNo: job.autoNo, rev: job.rev || 0, printed: job.printed || {},
           collection: fresh.collection || job.collection, changeSeen: job.changeSeen};
         if (job.sent || job.resend) next.resend = job.resend || job.sent;
+        if (job.sentTo) next.sentTo = job.sentTo;
         if (job.updated) Object.assign(next, {updated: job.updated, state: 'work', dirty: true, recomposed: true});
         job = jobs[it.id] = next;
         saveLocal();
@@ -2723,7 +2776,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       const mine = g.items.filter(it => M.kindOf(it) === k);
       return mine.length ? `<h2 class="sec">${k} <span class="lbl">${doneCount(mine)}/${mine.length}</span></h2>` + mine.map(it => {
         const [label, cls] = status(it);
-        return `<button class="card task ${cls}" data-a="enter" data-id="${esc(it.id)}"><span><b>${esc(itemName(it))}</b><small class="lbl">${jobs[it.id] && jobs[it.id].resend ? '<span class="chg">수정됨 · 다시 보내야 함</span> ' : ''}${unseen(it).length ? '<span class="chg">수량 변경</span> ' : ''}${esc(qtyText(it))}${jobs[it.id] && jobs[it.id].sent ? ' <span class="sent">· 본사 보냄 ' + sentDay(jobs[it.id].sent) + '</span>' : ''}</small></span><span class="tag ${cls}">${label}</span><em>›</em></button>`;
+        return `<button class="card task ${cls}" data-a="enter" data-id="${esc(it.id)}"><span><b>${esc(itemName(it))}</b><small class="lbl">${jobs[it.id] && jobs[it.id].resend ? '<span class="chg">수정됨 · 다시 보내야 함</span> ' : ''}${relabel(jobs[it.id]) ? '<span class="chg">라벨 다시 뽑기</span> ' : ''}${unseen(it).length ? '<span class="chg">수량 변경</span> ' : ''}${esc(qtyText(it))}${jobs[it.id] && jobs[it.id].sent ? ' <span class="sent">· 본사 보냄 ' + sentDay(jobs[it.id].sent) + '</span>' : ''}</small></span><span class="tag ${cls}">${label}</span><em>›</em></button>`;
       }).join('') : '';
     }).join('');
     const next = g.items.find(it => status(it) !== END);
@@ -2820,9 +2873,26 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     const it = items.find(x => x.id === job.id), list = it ? unseen(it) : [];
     return list.length ? `<div class="warn qty"><b>바이어 수량 변경 ${list.length}건</b><br>${list.slice(0, 12).map(c => esc(M.changeText(c))).join('<br>')}${list.length > 12 ? `<br>외 ${list.length - 12}건` : ''} <button class="chip" data-a="qtySeen">확인</button></div>` : '';
   }
+  function oddBanner(job) {
+    const all = M.uneven(job), box = (list, cls, head) => !list.length ? '' : `<div class="warn ${cls}" data-odd><b>${head}</b><br>${list.slice(0, 12).map(x => esc(x.text)).join('<br>')}${list.length > 12 ? `<br>외 ${list.length - 12}건` : ''}</div>`;
+    return box(all.filter(x => !x.known), 'err', '필장으로 안 나뉩니다. 본사에 PACKING 칸이 맞는지 확인하세요') +
+      box(all.filter(x => x.known), '', '필장으로 안 나뉘어 가까운 롤 수로 맞췄습니다');
+  }
   const muBanner = job => (job.recomposed ? '<div class="warn err">본사에서 구성이 바뀌었습니다. 확인하고 다시 뽑으세요. <button class="chip" data-a="recomposed">확인</button></div>' : '') +
     (job.style === 'MU' ? '<div class="mu">MAKOWER 디자인 · STYLE MU</div>' : '') +
-    (job.restyle ? '<div class="warn err">본사에서 STYLE 을 바꿨습니다. 라벨을 다시 뽑으세요.</div>' : '');
+    (job.restyle ? '<div class="warn err">본사에서 STYLE 을 바꿨습니다. 라벨을 다시 뽑으세요.</div>' : labelBanner(job));
+  // [7001,7002,7003,7011] -> '7001~7003, 7011'
+  function runs(nos) {
+    const out = [];
+    for (const n of nos) { const z = out[out.length - 1]; if (z && z[1] === n - 1) z[1] = n; else out.push([n, n]); }
+    return out.map(([a, b]) => a === b ? a : a + '~' + b).join(', ');
+  }
+  const relabel = job => { const c = job && job.type === 'cp' ? M.labelCheck(data, job) : {reprint: [], discard: []}; return c.reprint.length || c.discard.length ? c : null; };
+  // 라벨을 뽑은 뒤 카톤 수·번호·내용이 바뀌었을 때
+  function labelBanner(job) {
+    const c = relabel(job);
+    return !c ? '' : `<div class="warn err" id="relabel"><b>라벨을 뽑은 뒤 내용이 바뀌었습니다.</b>${c.discard.length ? '<br>버릴 라벨: 카톤 ' + runs(c.discard) : ''}${c.reprint.length ? '<br>새로 뽑을 라벨: 카톤 ' + runs(c.reprint) : ''} <button class="chip" data-a="relabeled">처리했음</button></div>`;
+  }
   const styleChip = job => job.style === 'MU' || M.muSpec(data, job.brand, job.order) !== undefined
     ? `<b>${esc(job.style)}</b><span class="lbl">(${M.muSpec(data, job.brand, job.order) !== undefined ? '본사 지정' : '자동 판별'})</span>` : `<button class="chip" data-a="style">${esc(job.style)}</button>`;
   function casePacking(job) {
@@ -2843,17 +2913,18 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
   const caseParts = job => ({pack: casePacking(job), mark: caseMarkPages(job, M.caseCartons(data, job)),
     cpn: (job.brand === 'ANDOVER' ? L.andoverCpnPages : L.rileyCpnPages)(M.caseCpn(job), data.barcodes, cpnTogether(job))});
   function labelCase(job) {
-    const R = M.ranges(job);
-    printBox(job, '라벨 프린터 출력', `<div class="picks">${job.groups.map((g, i) => `<label class="pick"><input type="checkbox" data-pick="${i}" checked><span><b>묶음 ${M.letter(i)} · ${g.count}카톤 · ${R[i].start} ~ ${R[i].end}</b><small class="lbl">${M.size(g)}컬러 · ${M.size(g) * job.len} YDS/카톤 · ${esc(groupLine(g))}</small></span></label>`).join('')}</div>` +
+    const R = M.ranges(job), again = (relabel(job) || {reprint: []}).reprint;
+    printBox(job, '라벨 프린터 출력', (again.length ? `<label class="pick"><input type="checkbox" id="again" checked><span><b>새로 뽑을 카톤만 · ${again.length}카톤</b><small class="lbl">${runs(again)} · 전부 다시 뽑으려면 체크를 끄세요</small></span></label>` : '') + `<div class="picks">${job.groups.map((g, i) => `<label class="pick"><input type="checkbox" data-pick="${i}" checked><span><b>묶음 ${M.letter(i)} · ${g.count}카톤 · ${R[i].start} ~ ${R[i].end}</b><small class="lbl">${M.size(g)}컬러 · ${M.size(g) * job.len} YDS/카톤 · ${esc(groupLine(g))}</small></span></label>`).join('')}</div>` +
       '<details><summary>번호 범위로 일부만 뽑기</summary><div class="row"><input id="from" inputmode="numeric" placeholder="처음"><input id="to" inputmode="numeric" placeholder="끝"></div></details>', () => {
       const picked = new Set([...document.querySelectorAll('[data-pick]:checked')].map(e => +e.dataset.pick));
       // 처음·끝 가운데 하나만 넣으면 그 번호 한 카톤
       const a = +$('#from').value || 0, b = +$('#to').value || 0, from = a || b, to = b || a;
-      const cartons = M.caseCartons(data, job).filter(c => from ? c.ct >= Math.min(from, to) && c.ct <= Math.max(from, to) : picked.has(c.gi));
+      const only = $('#again') && $('#again').checked && !from ? new Set(again) : null;      // 번호 범위를 넣으면 그것이 먼저다
+      const cartons = M.caseCartons(data, job).filter(c => only && !only.has(c.ct) ? false : from ? c.ct >= Math.min(from, to) && c.ct <= Math.max(from, to) : picked.has(c.gi));
       if (!cartons.length) { toast('뽑을 카톤이 없습니다'); return null; }
       const brandName = job.brand === 'ANDOVER' ? 'andoverCase' : 'rileyCase';
       const pages = L.toLabels(caseMarkPages(job, cartons), brandName);
-      cartons.forEach(c => job.printed[c.ct] = 1);
+      M.markPrinted(data, job, cartons);
       delete job.restyle;
       delete job.recomposed;
       save(job, true);
@@ -3075,7 +3146,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     const table = numbered.length ? `<table><tr><th>박스</th><th>담은 것</th><th>수량</th></tr>${numbered.map(b => { const x = M.boxInfo(job, b); return `<tr><td><b>${b.no || b.name}</b></td><td>${x.lines.map(l => esc(l.dsn + ' ' + l.color) + '×' + l.n).join(', ')}</td><td style="white-space:nowrap;text-align:right">${x.pcs} / ${comma(x.total)}</td></tr>`; }).join('')}</table>` : '';
     const changes = job.changes ? `<div class="warn">오더리스트가 바뀌었습니다<br>${job.changes.map(esc).join('<br>')} <button class="chip" data-a="seen">확인</button></div>` : '';
     return bar(`${M.CHANNEL[job.ch] || job.ch} · 드롭십`, `${job.order} · PO ${job.po}${job.collection ? ' · ' + job.collection : ''}`, true) +
-      `<main>${qtyBanner(job)}${muBanner(job)}${changes}${startCard(job, rem)}<div class="tiles">${tiles}</div>${summary}<label class="pick"><input type="checkbox" id="all" ${takeAll ? 'checked' : ''}> 누르면 남은 롤 전부 담기</label>${grid}${contents}${table}${checkBox(chk)}` +
+      `<main>${qtyBanner(job)}${muBanner(job)}${oddBanner(job)}${changes}${startCard(job, rem)}<div class="tiles">${tiles}</div>${summary}<label class="pick"><input type="checkbox" id="all" ${takeAll ? 'checked' : ''}> 누르면 남은 롤 전부 담기</label>${grid}${contents}${table}${checkBox(chk)}` +
       (job.brand === 'ANDOVER' ? `<div class="row"><span class="lbl">COLLECTION</span><button class="chip" data-a="coll">${esc(job.collection || '입력하세요')}</button><span class="lbl">STYLE</span>${styleChip(job)}</div>` : '') +
       '</main>';
   }
@@ -3168,8 +3239,12 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       ['수량', '카톤번호', '컬러·디자인', '기타'].map(t => `<label class="pick"><input type="radio" name="why" value="${t}"> <span>${t}</span></label>`).join('') + '</div>';
     const ready = rows.filter(r => !r.why).length, out = rows.filter(r => r.why);
     const missing = !out.length ? '' : `<div class="warn">빠지는 작업 ${out.length}건<br>${out.map(r => `<small>${esc(itemName(r.it))}: ${esc(r.why)}</small>`).join('<br>')}</div>`;
+    // 오더와 수량이 다른 작업은 모르고 보내지 않게, 확인을 체크해야 보낸다
+    const odd = rows.filter(r => !r.why).map(r => ({...r, odd: M.amiss(r.job)})).filter(r => r.odd.length);
+    const oddBox = !odd.length ? '' : `<div class="warn err" id="odd"><b>오더 수량과 다른 작업 ${odd.length}건</b><br>${odd.map(r => `<small>${esc(itemName(r.it))}: ${esc(r.odd.join(' / '))}</small>`).join('<br>')}</div>` +
+      '<label class="pick"><input type="checkbox" id="oddOk"> <span><b>확인했습니다. 이대로 보냅니다</b></span></label>';
     // 보통은 전부 보낸다. 고르는 것은 접어 둔다
-    modal(`<h3>${finished === true ? '패킹리스트 모두 완료 · 본사발송' : '본사발송'}</h3><p><b>작업 ${ready}건을 본사로 보냅니다</b><br><span class="lbl">${ready ? sumText(rows.filter(r => !r.why).map(r => r.job)) : ''}</span></p>${missing}${reasons}` +
+    modal(`<h3>${finished === true ? '패킹리스트 모두 완료 · 본사발송' : '본사발송'}</h3><p><b>작업 ${ready}건을 본사로 보냅니다</b><br><span class="lbl">${ready ? sumText(rows.filter(r => !r.why).map(r => r.job)) : ''}</span></p>${missing}${oddBox}${reasons}` +
       `<button class="btn wide" data-m="ok" ${can ? '' : 'disabled'}>${can ? '본사로 보내기' : '보낼 수 있는 작업이 없습니다'}</button>` +
       `<details><summary>일부만 보내기</summary>${list}<label class="pick done"><input type="checkbox" id="markDone" checked> <span><b>보내면 패킹리스트 완료 처리</b></span></label></details>` +
       `<button class="btn g wide" data-m="view" ${can ? '' : 'disabled'}>보낼 패킹리스트 보기</button><button class="btn off wide" data-m="x">닫기</button>`, m => {
@@ -3180,6 +3255,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       const chosen = new Set([...document.querySelectorAll('[data-ch]:checked')].map(e => e.dataset.ch));
       const pick = rows.filter(r => !r.why && chosen.has(r.it.ch));
       if (!pick.length) return toast('보낼 구좌를 고르세요');
+      if (m === 'ok' && odd.some(r => chosen.has(r.it.ch)) && !$('#oddOk').checked) return toast('오더 수량과 다른 작업이 있습니다. 확인하고 체크한 뒤 보내세요');
       if (m === 'ok' && revised) {
         const missing = before.filter(r => r.why || !chosen.has(r.it.ch));
         if (missing.length) return toast('전에 보낸 작업을 모두 함께 보내야 합니다: ' + [...new Set(missing.map(r => M.CHANNEL[r.it.ch] || r.it.ch))].join(', ') + (missing[0].why ? ' (' + missing[0].why + ')' : ''));
@@ -3211,15 +3287,21 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       }
       const day = M.shipInfo(data, g).date || new Date().toISOString().slice(0, 10);
       const place = {year: day.slice(0, 4), month: day.slice(5, 7), folder: `${day} 출고 ${M.BRAND[g.brand]} ${g.orders.join(' ')}`.slice(0, 120), revised, reason};
+      // 출고일·오더 묶음이 바뀌어 폴더가 달라졌으면 전에 보낸 폴더를 '이전본' 으로 옮기게 알린다.
+      // 그 폴더에 이번에 안 보내는 작업의 서류가 있으면 그대로 둔다
+      const at = [place.year, place.month, place.folder].join('/'), ids = new Set(pick.map(({job}) => job.id));
+      place.prev = [...new Set(pick.map(({job}) => job.sentTo).filter(x => x && x !== at))]
+        .filter(x => !Object.values(jobs).some(j => j.sentTo === x && !ids.has(j.id)));
       // 올리는 동안 화면을 접고 고쳤는지 본다: 보낸 서류에 든 내용만 견준다
       const inside = job => JSON.stringify([M.packRows(job), job.groups, job.collection, job.style]);
       const was = new Map(pick.map(({job}) => [job.id, inside(job)]));
       sendBox(files, place, `작업 ${pick.length}건${skipped ? ` · 빠진 작업 ${skipped}건` : ''}`, () => {
-        const at = new Date().toISOString();
+        const when = new Date().toISOString();
         const now = pick.map(({job}) => jobs[job.id] || job), late = now.filter(job => inside(job) !== was.get(job.id));
         now.forEach(job => {
-          if (late.includes(job)) { delete job.sent; job.resend = at; return; }     // 간 것은 고치기 전 내용이다
-          job.sent = at; delete job.resend; delete job.recomposed; if (markDone) job.state = 'done';
+          job.sentTo = at;
+          if (late.includes(job)) { delete job.sent; job.resend = when; return; }     // 간 것은 고치기 전 내용이다
+          job.sent = when; delete job.resend; delete job.recomposed; if (markDone) job.state = 'done';
         });
         now.forEach(job => { save(job, true); clearTimeout(pushTimers[job.id]); push(job); });
         close(); render();
@@ -3331,6 +3413,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     install: () => { if (!installEvt) return; installEvt.prompt(); installEvt = null; render(); },
     saveCfg: () => { net.bad = false; cfg = {url: $('#url').value.trim(), code: $('#code').value.trim().toUpperCase()}; LS.set('dr_settings', cfg); actions.home(); refresh(); },
     qtySeen: (d, job) => { job.changeSeen = data.made; save(job, true); render(); },
+    relabeled: (d, job) => { M.labelCheck(data, job).discard.forEach(n => delete job.printed[n]); delete job.labeled; save(job, true); render(); },
     recomposed: (d, job) => { delete job.recomposed; save(job, true); render(); },
     seen: (d, job) => { delete job.changes; save(job, true); render(); },
     coll: (d, job) => ask('COLLECTION (BY 뒤 이름까지)', job.collection, v => { job.collection = v.toUpperCase(); job.style = M.styleOf(job.collection, job.style); save(job); render(); }),
@@ -3343,9 +3426,10 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       buzz(all ? 'ok' : 'put'); save(job, true); render();      // 확인 표시는 고친 것이 아니다
     },
     // 케이스팩
-    count: (d, job) => keypad(`묶음 ${M.letter(+d.g)} 카톤 수`, job.groups[d.g].count, v => { job.groups[d.g].count = v; save(job); render(); }, [], 999),
+    count: (d, job) => keypad(`묶음 ${M.letter(+d.g)} 카톤 수`, job.groups[d.g].count, v => { M.recount(job, () => { job.groups[d.g].count = v; }); save(job); render(); }, [], 999),
     first: (d, job) => +d.g && !job.start ? toast('A 시작 번호를 먼저 넣으세요') : keypad(`묶음 ${M.letter(+d.g)} 시작 번호`, M.ranges(job)[d.g].start, v => {
-      if (!+d.g) job.start = v; else job.groups[d.g].fixed = v;
+      if (+d.g) { job.groups[d.g].fixed = v; delete job.groups[d.g].kept; }
+      else { job.start = v; job.groups.forEach(g => { if (g.kept) { g.fixed = 0; delete g.kept; } }); }   // 라벨 때문에 붙들어 둔 번호는 새 번호를 따라간다
       job.autoNo = false; job.printed = {}; save(job); render();
     }, job.autoNo ? [] : [['자동 번호로', () => backToAuto(job)]]),
     skuCount: (d, job) => keypad(`묶음 ${M.letter(+d.g)} SKU 수`, M.size(job.groups[d.g]), v => {
@@ -3362,7 +3446,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     reset: (d, job) => confirmWarn('구성·카톤 수를 처음대로 돌릴까요?', [['처음대로', () => {
       const fresh = M.newCaseJob(data, items.find(x => x.id === job.id));
       jobs[job.id] = {...fresh, start: job.start, autoNo: job.autoNo, rev: job.rev,
-        ...(job.sent || job.resend ? {resend: job.resend || job.sent} : {})};   // 보낸 것이면 '다시 보내야 함' 유지
+        ...(job.sentTo ? {sentTo: job.sentTo} : {}), ...(job.sent || job.resend ? {resend: job.resend || job.sent} : {})};   // 보낸 것이면 '다시 보내야 함' 유지
       save(jobs[job.id]); render();
     }]]),
     labelCase: (d, job) => { if (caseReady(job)) synced(job, j => { if (caseReady(j)) labelCase(j); }); },
