@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-ba4505e4">
+<meta name="build" content="dr-728d6fd4">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -2390,16 +2390,16 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
   }
 
   const printFail = e => { console.error(e); toast('인쇄를 준비하지 못했습니다. 다시 눌러 주세요 (' + e.message + ')'); };
-  // 태블릿 인쇄 창은 수십 장이 넘으면 빈 화면이 되고 프린터도 쉬어야 해서 라벨 20장씩 끊어 보낸다 (앤도버 10카톤, 라일리 5카톤)
-  const BATCH = 20;
+  // 태블릿(SM-T510) 인쇄 창은 56장까지 뜨고 60장쯤부터 비어서 라벨 40장씩 끊어 보낸다 (앤도버 20카톤, 라일리 10카톤)
+  const BATCH = 40;
   function batchBox(pages, lab, nos) {
     const per = lab.copies, size = BATCH / per, parts = [];
     for (let i = 0; i < nos.length; i += size) {
       const some = nos.slice(i, i + size);
       parts.push({name: some.length > 1 ? `${some[0]}~${some[some.length - 1]}` : `${some[0]}`, n: some.length, pages: pages.slice(i * per, (i + some.length) * per)});
     }
-    let key = 5381;                               // 내용이 바뀌면 '보냄' 표시를 새로 시작한다
-    for (const ch of JSON.stringify([nos, pages.map(p => p.ops)])) key = (key * 33 ^ ch.charCodeAt(0)) >>> 0;
+    let key = 5381;                               // 내용이나 묶음 크기가 바뀌면 '보냄' 표시를 새로 시작한다
+    for (const ch of JSON.stringify([BATCH, nos, pages.map(p => p.ops)])) key = (key * 33 ^ ch.charCodeAt(0)) >>> 0;
     // 인쇄 앱에 다녀오다 화면이 새로 떠도 어디까지 보냈는지 남는다
     const done = new Set(LS.get('dr_batch', {})[key] || []);
     const next = after => { const k = parts.findIndex((b, i) => i > after && !done.has(i)); return k >= 0 ? k : parts.findIndex((b, i) => !done.has(i)); };
