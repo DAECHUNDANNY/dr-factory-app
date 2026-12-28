@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>DR 공장</title>
-<meta name="build" content="dr-e1dce0b3">
+<meta name="build" content="dr-50bc3585">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon192.png">
@@ -47,6 +47,10 @@ h2.sec,h4{margin:14px 0 6px;font-size:15px}
 .totals tr.size td{color:#556;font-size:var(--small)}.totals tr.size td:first-child{padding-left:20px}
 .totals tr.main td{font-weight:700}.totals tr.sum td{border-bottom:0;font-weight:700;background:#f3f5f9;color:#14213d}
 .datesum{font-size:var(--small);color:#445;margin:-2px 0 6px}.datesum b{color:#14213d}
+.batches{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:32vh;overflow:auto;margin-bottom:8px}
+.batches button{min-height:48px;border:2px solid #9aa3b5;border-radius:10px;background:#fff;font:inherit;font-weight:700;color:#14213d}
+.batches .sent{background:#e3e6ee;color:#4a5268}.batches [aria-pressed=true]{border-color:#c2410c;box-shadow:0 0 0 2px #c2410c}
+#go small{display:block;font-weight:400}
 #printArea{display:none}
 @media print{body{padding:0;background:#fff}body>*:not(#printArea){display:none!important}#printArea{display:block}
 #printArea img{display:block;object-fit:contain;break-after:page;page-break-after:always}#printArea img:last-child{break-after:auto;page-break-after:auto}}
@@ -2352,7 +2356,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
         else close();
       });
   }
-  // 고르는 창에서 바로 인쇄한다. make() -> {pages, file, note} (못 만들면 알리고 null)
+  // 고르는 창에서 바로 인쇄한다. make() -> {pages, nos(카톤마다 번호), file, note} (못 만들면 알리고 null)
   function printBox(job, title, body, make) {
     const lab = L.LABEL[job.brand];
     modal(`<h3>${title}</h3>${body}<p class="lbl">인쇄 창에서 라벨 프린터를 고르고 매수는 1. 목록에 없으면 Zebra Print 앱을 설치·켜 주세요.</p>` +
@@ -2362,12 +2366,56 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       waitFor('라벨 만드는 중…', async () => {
         const made = make();
         if (!made) return;
-        if (m === 'print') { close(); return printLabels(made.pages, lab); }
+        if (m === 'print') {
+          close();
+          if (made.pages.length > BATCH) return batchBox(made.pages, lab, made.nos);
+          return printLabels(made.pages, lab).catch(printFail);
+        }
         offer(`라벨 ${made.pages.length}장 (${lab.w}×${lab.h}mm)`, [pdfFile(made.file, Pdf.build(made.pages, data.barcodes))], made.note);
       });
     });
     const rot = $('#rot');
     if (rot) rot.onchange = () => LS.set('dr_rot', rot.checked);
+  }
+
+  const printFail = e => { console.error(e); toast('인쇄를 준비하지 못했습니다. 다시 눌러 주세요 (' + e.message + ')'); };
+  // 태블릿 인쇄 창은 수십 장이 넘으면 빈 화면이 되고 프린터도 쉬어야 해서 라벨 20장씩 끊어 보낸다 (앤도버 10카톤, 라일리 5카톤)
+  const BATCH = 20;
+  function batchBox(pages, lab, nos) {
+    const per = lab.copies, size = BATCH / per, parts = [];
+    for (let i = 0; i < nos.length; i += size) {
+      const some = nos.slice(i, i + size);
+      parts.push({name: some.length > 1 ? `${some[0]}~${some[some.length - 1]}` : `${some[0]}`, pages: pages.slice(i * per, (i + some.length) * per)});
+    }
+    let key = 5381;                               // 내용이 바뀌면 '보냄' 표시를 새로 시작한다
+    for (const ch of JSON.stringify([nos, pages.map(p => p.ops)])) key = (key * 33 ^ ch.charCodeAt(0)) >>> 0;
+    // 인쇄 앱에 다녀오다 화면이 새로 떠도 어디까지 보냈는지 남는다
+    const done = new Set(LS.get('dr_batch', {})[key] || []);
+    let at = Math.max(0, parts.findIndex((b, k) => !done.has(k)));
+    const paint = () => {
+      $('#modal .batches').innerHTML = parts.map((b, k) => `<button data-m="b${k}" class="${done.has(k) ? 'sent' : ''}" aria-pressed="${k === at}">${done.has(k) ? '✓ ' : ''}${esc(b.name)}</button>`).join('');
+      $('#go').innerHTML = done.size === parts.length ? `모두 보냈습니다<small>다시 뽑기: 카톤 ${esc(parts[at].name)}</small>`
+        : `${at + 1}/${parts.length} 인쇄<small>카톤 ${esc(parts[at].name)} · ${parts[at].pages.length}장</small>`;
+    };
+    modal(`<h3>라벨 ${pages.length}장 · ${size}카톤씩 인쇄</h3><p class="lbl">앞 묶음이 다 나온 뒤 다음을 누르세요. 다시 뽑으려면 그 번호를 누르세요.</p>` +
+      '<div class="batches"></div><button class="btn wide" data-m="go" id="go"></button><button class="btn off wide" data-m="x">닫기</button>', m => {
+      if (m[0] === 'b') { at = +m.slice(1); return paint(); }
+      if (m !== 'go') return close();
+      const i = at, go = $('#go');
+      go.disabled = true;                         // 준비 중에 또 누르면 두 묶음이 섞인다
+      printLabels(parts[i].pages, lab, () => go.isConnected).then(sent => {
+        go.disabled = false;
+        if (!sent) return;                        // 준비 중에 창을 닫았다
+        done.add(i);
+        const all = LS.get('dr_batch', {});
+        delete all[key]; all[key] = [...done];
+        LS.set('dr_batch', Object.fromEntries(Object.entries(all).slice(-30)));
+        const next = parts.findIndex((b, k) => k > i && !done.has(k));
+        if (next >= 0) at = next;
+        paint();
+      }).catch(e => { go.disabled = false; printFail(e); });
+    });
+    paint();
   }
 
   // ---------------------------------------------------------------- 본사발송: PDF 를 구글 드라이브에 저장
@@ -2790,7 +2838,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       delete job.recomposed;
       save(job, true);
       render();
-      return {pages, file: `라벨 ${job.order} ${job.len}Y ${cartons[0].ct}-${cartons[cartons.length - 1].ct}.pdf`, note: `카톤 ${cartons.length}개 · 카톤당 ${L.LABEL[job.brand].copies}장.`};
+      return {pages, nos: cartons.map(c => c.ct), file: `라벨 ${job.order} ${job.len}Y ${cartons[0].ct}-${cartons[cartons.length - 1].ct}.pdf`, note: `카톤 ${cartons.length}개 · 카톤당 ${L.LABEL[job.brand].copies}장.`};
     });
   }
 
@@ -2831,7 +2879,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     }
   }
   // 안드로이드 인쇄 창을 띄운다 (라벨 프린터는 Zebra Print 같은 인쇄 서비스로 목록에 나온다)
-  async function printLabels(pages, lab) {
+  async function printLabels(pages, lab, alive) {
     toast('인쇄 준비 중…', 'info');
     const made = new Map(), canvas = document.createElement('canvas'), shots = [];
     const turn = lab.w > lab.h && LS.get('dr_rot', false), W = turn ? lab.h : lab.w, H = turn ? lab.w : lab.h;
@@ -2853,7 +2901,9 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
     area.innerHTML = shots.map(src => `<img src="${src}">`).join('');
     await Promise.all([...area.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
     $('#pagecss').textContent = `@page{size:${W}mm ${H}mm;margin:0}@media print{#printArea img{width:${W}mm;height:${H - 0.4}mm}}`;
+    if (alive && !alive()) return false;
     window.print();
+    return true;
   }
   // 패킹리스트를 화면에서 본다. 확대는 [－][＋][맞춤] 단추나 두 손가락으로 (눌러도 저절로 커지지 않는다)
   // 보내기: 카톡 · PDF 다운로드(공장 PC 로 옮겨 인쇄) · A4 바로 인쇄
@@ -3165,7 +3215,7 @@ details{margin:6px 0}summary{min-height:var(--touch);line-height:var(--touch);cu
       delete job.restyle;
       save(job, true);
       render();
-      return {pages, file: `라벨 ${job.order} ${pick[0].no}-${pick[pick.length - 1].no}.pdf`, note: `박스 ${pick.length}개 · 박스당 ${L.LABEL[job.brand].copies}장.`};
+      return {pages, nos: pick.map(b => b.no), file: `라벨 ${job.order} ${pick[0].no}-${pick[pick.length - 1].no}.pdf`, note: `박스 ${pick.length}개 · 박스당 ${L.LABEL[job.brand].copies}장.`};
     });
   }
 
